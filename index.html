@@ -2,218 +2,354 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Sightline — hands-free sight-reading</title>
 <link rel="icon" type="image/svg+xml" href="./logo.svg" />
-  <script type="module" crossorigin src="./assets/index-CJrs4Plj.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BzOhiaxJ.css">
+  <script type="module" crossorigin src="./assets/index-DT4fwMIE.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-jOeGQ6Ms.css">
 </head>
-<body>
+<body data-screen="home">
 
+<!-- ===================================================================== -->
+<!-- The music. Always laid out underneath the screens so its width (and the -->
+<!-- system positions detected from it) is valid the moment Play opens.      -->
+<!-- ===================================================================== -->
 <div id="band"><div id="rightMark"></div></div>
 <div id="sysMarks"></div>
 <div id="autoScrollHighlight"></div>
 <div id="score"></div>
+<div id="empty"></div>
 <video id="cam" playsinline muted></video>
-<canvas id="camview" width="180" height="135"></canvas>
 <div id="gaze"></div>
 <div id="rcTarget"></div>
-<div id="empty">Load a PDF to begin →<br><small style="font-size:12px">then Start camera &amp; Calibrate</small></div>
+<div id="dwellRing" aria-hidden="true">
+  <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="20" class="track"/><circle cx="26" cy="26" r="20" class="fill" id="dwellArc"/><path d="M19 29l7-7 7 7" class="arrow"/></svg>
+</div>
 
-<div id="panel">
-  <div id="panelHead">
-    <h1><svg class="logo" viewBox="0 0 120 100" xmlns="http://www.w3.org/2000/svg"><circle cx="60" cy="56" r="30" fill="#4cc9f0"/><path d="M67,58 V38" stroke="#0e1116" stroke-width="5.5" stroke-linecap="round"/><ellipse cx="56" cy="60" rx="10.5" ry="8" fill="#0e1116" transform="rotate(-20 56 60)"/><circle cx="49" cy="45" r="7.5" fill="#ffffff"/><path d="M15,56 C24,24 96,24 105,56" fill="none" stroke="#4cc9f0" stroke-width="7" stroke-linecap="round"/><path d="M100,51 L114,44 M99,57 L115,55" stroke="#4cc9f0" stroke-width="4" stroke-linecap="round"/></svg>Sightline</h1>
-    <button id="minBtn" title="Collapse panel (M)">«</button>
-  </div>
-  <div class="sub">Read toward the right edge of the band → the page scrolls up to the next line.</div>
-
-  <input type="file" id="file" accept="application/pdf" style="display:none" />
-  <button id="loadBtn" class="primary">📄 Load PDF…</button>
-
-  <label for="zm">Music size (100% = fit page width) <span class="val" id="zmv"></span></label>
-  <input type="range" id="zm" min="40" max="140" value="100" />
-  <div class="ends"><span>smaller — see more</span><span>bigger</span></div>
-
-  <div class="tabBar" role="tablist">
-    <button id="tabTracking" class="tabBtn" role="tab" aria-selected="true" aria-controls="trackingPanel">👁 Eye/Wink</button>
-    <button id="tabAutoScroll" class="tabBtn" role="tab" aria-selected="false" aria-controls="autoScrollPanel">🎵 Tempo</button>
-  </div>
-
-  <div id="trackingPanel" class="tabPanel" role="tabpanel" aria-labelledby="tabTracking">
-    <label for="trackingType">Tracking type</label>
-    <select id="trackingType"></select>
-    <div class="row">
-      <button id="camBtn">🎥 Camera</button>
-      <button id="calibBtn" disabled title="Follow one moving dot with your eyes for about 20 seconds">🎯 Calibrate</button>
-      <button id="testBtn" disabled title="Measure how accurately tracking is landing right now">📏 Verify</button>
+<!-- ===================================================================== -->
+<!-- Screen 1: Open music                                                    -->
+<!-- ===================================================================== -->
+<section id="homeScreen" class="screen" aria-labelledby="homeTitle">
+  <header class="screenHead">
+    <div class="brand"><svg class="logo" viewBox="0 0 120 100" xmlns="http://www.w3.org/2000/svg"><circle cx="60" cy="56" r="30" fill="#4cc9f0"/><path d="M67,58 V38" stroke="#0e1116" stroke-width="5.5" stroke-linecap="round"/><ellipse cx="56" cy="60" rx="10.5" ry="8" fill="#0e1116" transform="rotate(-20 56 60)"/><circle cx="49" cy="45" r="7.5" fill="#ffffff"/><path d="M15,56 C24,24 96,24 105,56" fill="none" stroke="#4cc9f0" stroke-width="7" stroke-linecap="round"/><path d="M100,51 L114,44 M99,57 L115,55" stroke="#4cc9f0" stroke-width="4" stroke-linecap="round"/></svg><span>Sightline</span></div>
+    <span class="tagline">Hands-free page turning · nothing leaves your device</span>
+  </header>
+  <main class="screenBody narrow">
+    <div id="dropZone" class="dropZone">
+      <svg class="dropIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/></svg>
+      <h1 id="homeTitle">Open your music</h1>
+      <p>Drop a PDF here, or choose one. Any part or score. It stays on this device.</p>
+      <input type="file" id="file" accept="application/pdf" hidden />
+      <button id="loadBtn" class="primary big">Choose a PDF…</button>
+      <p id="loadingNote" class="muted hidden" role="status">Opening your music…</p>
     </div>
-    <div id="winkStrengthRow">
+    <section id="recentBox" class="hidden" aria-labelledby="recentTitle">
+      <h2 id="recentTitle" class="eyebrow">Recent pieces</h2>
+      <ul id="recentList" class="recentList"></ul>
+    </section>
+  </main>
+</section>
+
+<!-- ===================================================================== -->
+<!-- Screen 2: Choose how pages turn                                         -->
+<!-- ===================================================================== -->
+<section id="modeScreen" class="screen" aria-labelledby="modeTitle">
+  <header class="screenHead">
+    <button class="link back" data-go="home">‹ Pieces</button>
+    <span class="pieceName"></span>
+    <span class="headSpacer"></span>
+  </header>
+  <main class="screenBody">
+    <h1 id="modeTitle">How should pages turn?</h1>
+    <p class="muted">Pick one. A pedal, Space or the arrow keys always work too.</p>
+    <div class="modeGrid" role="radiogroup" aria-label="How pages turn">
+      <button class="modeCard" id="modeEyes" data-mode="eyes" role="radio" aria-checked="false">
+        <span class="modeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        <span class="modeName">Eyes</span>
+        <span class="modeWhat">The music moves up a line when your eyes reach the end of it. Most natural.</span>
+        <span class="modeNeeds">Camera · 20 second calibration</span>
+      </button>
+      <button class="modeCard" id="modeWink" data-mode="wink" role="radio" aria-checked="false">
+        <span class="modeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c2 3 5 4 9 4s7-1 9-4"/><path d="M12 14v3M7 13l-1.5 2.5M17 13l1.5 2.5"/></svg></span>
+        <span class="modeName">Wink</span>
+        <span class="modeWhat">Wink your right eye for the next line, left to go back. No calibration.</span>
+        <span class="modeNeeds">Camera · optional wink check</span>
+      </button>
+      <button class="modeCard" id="modeTempo" data-mode="tempo" role="radio" aria-checked="false">
+        <span class="modeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></span>
+        <span class="modeName">Tempo</span>
+        <span class="modeWhat">The music moves on its own at the tempo you set. Good for run-throughs.</span>
+        <span class="modeNeeds">No camera · set the tempo once</span>
+      </button>
+      <button class="modeCard" id="modePedal" data-mode="pedal" role="radio" aria-checked="false">
+        <span class="modeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 14l3 3 3-3M12 7v10"/></svg></span>
+        <span class="modeName">Pedal or keys</span>
+        <span class="modeWhat">A foot pedal, the arrow keys or a tap moves one line at a time.</span>
+        <span class="modeNeeds">No camera · nothing to set up</span>
+      </button>
+    </div>
+    <button id="modeContinue" class="primary big">Continue</button>
+  </main>
+</section>
+
+<!-- ===================================================================== -->
+<!-- Screen 3: Get ready                                                     -->
+<!-- ===================================================================== -->
+<section id="readyScreen" class="screen" aria-labelledby="readyTitle">
+  <header class="screenHead">
+    <button class="link back" data-go="mode">‹ Change mode</button>
+    <span class="pieceName"></span>
+    <span class="headSpacer"></span>
+  </header>
+  <main class="screenBody readyLayout">
+    <div class="readySteps">
+      <h1 id="readyTitle">Get ready</h1>
+      <p id="readyIntro" class="muted"></p>
+
+      <div class="step" id="stepCamera" data-needs="eyes wink">
+        <span class="stepNum">1</span>
+        <div class="stepBody">
+          <h3>Camera</h3>
+          <p class="muted" id="cameraHint">Sightline watches your eyes through the camera. Video never leaves this device.</p>
+          <button id="camBtn" class="primary">Turn on camera</button>
+        </div>
+      </div>
+
+      <div class="step" id="stepCalib" data-needs="eyes">
+        <span class="stepNum">2</span>
+        <div class="stepBody">
+          <h3>Calibrate</h3>
+          <p class="muted" id="calibHint">Sit the way you'll play, then follow a moving dot with your eyes for about 20 seconds. A quick accuracy check runs right after.</p>
+          <div class="btnRow">
+            <button id="calibBtn" title="Follow one moving dot with your eyes for about 20 seconds">Start calibration</button>
+            <button id="testBtn" class="link" title="Measure how accurately tracking is landing right now">Check accuracy again</button>
+          </div>
+          <p id="calibResult" class="stepResult"></p>
+        </div>
+      </div>
+
+      <div class="step" id="stepWink" data-needs="wink">
+        <span class="stepNum">2</span>
+        <div class="stepBody">
+          <h3>Wink check <span class="optional">optional</span></h3>
+          <p class="muted">Winks work out of the box. If turns miss or fire by accident, this 10 second check tunes them to your eyes.</p>
+          <div class="winkMeters" aria-live="off">
+            <span>Left eye <meter id="wkLm" min="0" max="1" value="0"></meter> <span class="val" id="wkL">–</span></span>
+            <span>Right eye <meter id="wkRm" min="0" max="1" value="0"></meter> <span class="val" id="wkR">–</span></span>
+          </div>
+          <button id="winkCalibrateBtn">Check my winks</button>
+          <p id="winkResult" class="stepResult"></p>
+        </div>
+      </div>
+
+      <div class="step" id="stepTempo" data-needs="tempo">
+        <span class="stepNum">1</span>
+        <div class="stepBody">
+          <h3>Tempo</h3>
+          <p id="autoScrollSummary" class="muted">Reading the music…</p>
+          <p id="autoScrollTempoInfo" class="muted"></p>
+          <div class="tempoRow">
+            <label for="beatsPerMeasure">Beats per measure <span class="val" id="beatsPerMeasureV"></span></label>
+            <input type="range" id="beatsPerMeasure" min="1" max="12" value="4" />
+          </div>
+          <div class="tempoRow">
+            <label for="bpmInput">Tempo <span class="val" id="bpmV"></span></label>
+            <input type="range" id="bpmInput" min="30" max="240" value="100" />
+          </div>
+          <div id="sectionTimeSigSuggestion"></div>
+          <details id="tempoDetails">
+            <summary>Details: sections, measures, warnings</summary>
+            <div id="measureReadingsBox" class="hidden">
+              <p class="muted">Two readings of the measure numbers disagree. Pick the more accurate one:</p>
+              <div id="measureReadingsOpts"></div>
+            </div>
+            <ul id="autoScrollWarnings"></ul>
+            <div id="sectionsBox" class="hidden">
+              <label for="sectionsSelect">Sections found in this PDF. Pick the one you're playing.</label>
+              <select id="sectionsSelect"></select>
+              <p id="sectionMeta" class="muted"></p>
+            </div>
+            <details id="measuresDetails">
+              <summary>Measures per line (edit if a count looks wrong)</summary>
+              <div id="measuresList"></div>
+            </details>
+            <button id="analyzeScoreBtn" class="link">Read the music again</button>
+          </details>
+        </div>
+      </div>
+
+      <div class="step" id="stepPedal" data-needs="pedal">
+        <span class="stepNum">1</span>
+        <div class="stepBody">
+          <h3>Nothing to set up</h3>
+          <p class="muted">Next line: pedal, <kbd>↓</kbd>, <kbd>Page Down</kbd>, or tap the lower half of the music. Back a line: <kbd>↑</kbd>, <kbd>Page Up</kbd>, or tap the upper half.</p>
+        </div>
+      </div>
+
+      <div class="startRow">
+        <button id="startBtn" class="primary big">Start playing</button>
+        <span id="startWhy" class="muted" role="status"></span>
+      </div>
+    </div>
+
+    <aside class="readyCamera" id="readyCamera" data-needs="eyes wink">
+      <div class="previewBox" id="previewSlot">
+        <canvas id="camview" width="480" height="360"></canvas>
+        <span class="previewLabel">Camera preview</span>
+        <span class="previewOff" id="previewOff">Camera is off</span>
+      </div>
+      <div class="meters">
+        <div class="meterRow"><span class="meterName">Light on your face</span><span class="meterWord" id="lightWord">–</span><div class="bar"><span id="lightBar"></span></div></div>
+        <div class="meterRow"><span class="meterName">Distance</span><span class="meterWord" id="distWord">–</span><div class="bar"><span id="distBar"></span></div></div>
+      </div>
+      <p class="muted small" id="placementTip">Put the screen where you'll read it, with the camera near your eye level and your face in the middle of the preview.</p>
+    </aside>
+  </main>
+</section>
+
+<!-- ===================================================================== -->
+<!-- Screen 4: Play — status light, auto-hiding toolbar, paused card         -->
+<!-- ===================================================================== -->
+<div id="pill" class="pill" role="status" aria-live="polite"><span class="dot" id="pillDot"></span><span id="pillText">Ready</span></div>
+
+<div id="pausedCard" class="pausedCard" role="status">
+  <div class="pausedHead"><span class="dot warn"></span><strong id="pausedTitle">Paused</strong></div>
+  <p id="pausedText">Press the pedal or Space to continue. You can drag the reading line while paused.</p>
+  <div class="btnRow">
+    <button id="resumeBtn" class="primary">Continue</button>
+    <button id="recenterBtn" title="Look at a dot so the reading line lines up with your eyes">Recenter</button>
+  </div>
+</div>
+
+<nav id="toolbar" class="toolbar" aria-label="Playing controls">
+  <button id="runBtn" class="tbBtn strong" aria-label="Pause or continue"><svg viewBox="0 0 24 24" aria-hidden="true" class="icoPause"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" class="icoPlay"><path d="M7 4l13 8-13 8z"/></svg><span id="runLabel">Pause</span></button>
+  <span class="tbSep"></span>
+  <button id="tbMode" class="tbBtn">Mode: <span id="tbModeName">Eyes</span></button>
+  <span class="tbSep"></span>
+  <div class="tbGroup" id="timingGroup" role="radiogroup" aria-label="Turn timing">
+    <span class="tbLabel">Turn</span><span class="tbHint">Early</span>
+    <button class="timingDot" data-timing="0" role="radio" aria-label="Turn earliest"></button>
+    <button class="timingDot" data-timing="1" role="radio" aria-label="Turn early"></button>
+    <button class="timingDot" data-timing="2" role="radio" aria-label="Turn in the middle"></button>
+    <button class="timingDot" data-timing="3" role="radio" aria-label="Turn late"></button>
+    <button class="timingDot" data-timing="4" role="radio" aria-label="Turn latest"></button>
+    <span class="tbHint">Late</span>
+  </div>
+  <div class="tbGroup hidden" id="speedGroup">
+    <label class="tbLabel" for="tempoPct">Speed</label>
+    <input type="range" id="tempoPct" min="50" max="150" value="100" />
+    <span class="val" id="tempoPctV"></span>
+  </div>
+  <span class="tbSep"></span>
+  <div class="tbGroup">
+    <span class="tbLabel">Size</span>
+    <button id="zoomOut" class="tbSq" aria-label="Smaller music">−</button>
+    <button id="zoomIn" class="tbSq" aria-label="Bigger music">+</button>
+  </div>
+  <span class="tbSep"></span>
+  <button id="tbFine" class="tbBtn" aria-controls="finetune">Fine-tune</button>
+  <button id="tbExit" class="tbBtn muted">Exit</button>
+</nav>
+
+<!-- ===================================================================== -->
+<!-- Fine-tune: a side sheet on wide screens, a bottom sheet on narrow ones  -->
+<!-- ===================================================================== -->
+<aside id="finetune" class="sheet" aria-labelledby="fineTitle" hidden>
+  <div class="sheetGrip" aria-hidden="true"></div>
+  <div class="sheetHead"><h2 id="fineTitle">Fine-tune</h2><button id="fineClose" class="link">Done</button></div>
+  <div class="sheetBody">
+    <section>
+      <h3 class="eyebrow">Turn timing</h3>
+      <div class="seg" id="timingSeg" role="radiogroup" aria-label="Turn timing">
+        <button data-timing="0" role="radio">Earliest</button><button data-timing="1" role="radio">Early</button><button data-timing="2" role="radio">Middle</button><button data-timing="3" role="radio">Late</button><button data-timing="4" role="radio">Latest</button>
+      </div>
+      <p class="muted small">Sets how long your eyes rest at the line end, and how far along the line that is.</p>
+    </section>
+
+    <section>
+      <h3 class="eyebrow">Turning style</h3>
+      <div class="seg" id="styleSeg" role="radiogroup" aria-label="Turning style">
+        <button data-style="line" role="radio">One line at a time</button><button data-style="smooth" role="radio">Smooth scroll</button>
+      </div>
+      <div id="smoothOnly">
+        <label for="sp">Scroll speed <span class="val" id="spv"></span></label>
+        <input type="range" id="sp" min="60" max="1000" value="360" />
+      </div>
+    </section>
+
+    <section>
+      <h3 class="eyebrow">Music</h3>
+      <label for="zm">Music size (100% fits the width) <span class="val" id="zmv"></span></label>
+      <input type="range" id="zm" min="40" max="200" value="100" />
+      <label class="switch"><input type="checkbox" id="showBand" checked /> <span>Highlight the line I'm reading</span></label>
+      <label class="switch"><input type="checkbox" id="showSys" /> <span>Show the lines Sightline found</span></label>
+    </section>
+
+    <section id="fineWink">
+      <h3 class="eyebrow">Wink</h3>
       <label for="ws">Wink scroll strength <span class="val" id="wsv"></span></label>
       <input type="range" id="ws" min="0" max="100" value="50" />
-      <div class="ends"><span>gentle</span><span>strong</span></div>
-      <div class="ends" id="winkDebug"><span>left eye: <span class="val" id="wkL">–</span></span><span>right eye: <span class="val" id="wkR">–</span></span></div>
-      <button id="winkCalibrateBtn" disabled>🎯 Calibrate wink sensitivity</button>
-    </div>
+    </section>
 
-    <div class="row">
-      <button id="runBtn" disabled>▶ Follow eyes</button>
-      <button id="showBand">Hide band</button>
-    </div>
-    <!-- Retired from the UI (2026-07-25) but deliberately NOT deleted: real use
-         found Snap, Drift and the 9-dot calibration fallback weren't earning
-         their space in the panel. Every one of them still works and is still
-         wired up (settings persistence, applyTrackingTypeUI, systemDetection's
-         snap-count readout, main.js's handlers all reference these ids), so
-         they're hidden rather than removed — that keeps ~11 call sites working
-         untouched and makes re-enabling a one-line CSS change if any of them
-         earns its way back. -->
-    <div id="retiredControls" hidden>
-      <div class="row">
-        <button id="snapBtn">▦ Snap: off</button>
-        <button id="driftBtn">🎯 Drift: off</button>
+    <section id="fineCamera">
+      <h3 class="eyebrow">Camera</h3>
+      <label class="switch"><input type="checkbox" id="autoFrameToggle" checked /> <span>Auto-frame my face</span></label>
+      <div id="czRow">
+        <label for="cz">Camera zoom <span class="val" id="czv"></span></label>
+        <input type="range" id="cz" min="100" max="300" value="100" />
       </div>
-      <button id="calibFallbackBtn" disabled title="Fallback: click nine fixed dots instead of following a moving one.">🎯 Calibrate (9-dot fallback)</button>
-    </div>
-    <button id="recenterBtn" disabled>⌖ Recenter to band center (R)</button>
+      <label class="switch eyesOnly"><input type="checkbox" id="poseToggle" checked /> <span>Correct for head movement</span></label>
+      <label class="switch"><input type="checkbox" id="webcamToggle" /> <span>Show camera preview</span></label>
+      <label class="switch eyesOnly"><input type="checkbox" id="dotToggle" /> <span>Show where I'm looking</span></label>
+    </section>
 
-    <div class="group">The reading band</div>
-
-    <div class="sub">Shape the band by dragging it on the page: the <b>middle</b> moves it up or down, the <b>top or bottom edge</b> resizes it. On a touch screen, pinch the band to resize.</div>
-    <div id="rightZoneRow">
-      <div class="sub">Drag the <b>line-end marker</b> sideways to change how far along a line you look before the page turns.</div>
-    </div>
-
-    <!-- These three sliders moved onto the band itself (see bandDrag.js) —
-         they're spatial properties of something already on screen, so a
-         slider was the wrong control. Kept in the DOM because settings.js's
-         registry treats them as the store for these values: save, restore,
-         and per-piece presets all read/write these elements, and bandDrag
-         edits go through them so none of that has to change. -->
-    <div id="retiredBandControls" hidden>
-      <label for="dz">Reading zone size <span class="val" id="dzv"></span></label>
-      <input type="range" id="dz" min="4" max="40" value="18" />
-      <label for="bp">Where you read on screen <span class="val" id="bpv"></span></label>
-      <input type="range" id="bp" min="12" max="55" value="50" />
-      <label for="rt">Turn the page when my eyes reach… <span class="val" id="rtv"></span></label>
+    <details class="eyesOnly">
+      <summary>Turning details</summary>
+      <label for="hd">Wait at the line end <span class="val" id="hdv"></span></label>
+      <input type="range" id="hd" min="0" max="1200" value="350" />
+      <label for="rt">Line end, across the screen <span class="val" id="rtv"></span></label>
       <input type="range" id="rt" min="40" max="88" value="62" />
-    </div>
-
-    <div class="group">How it scrolls</div>
-
-    <label for="sp">Page scroll speed <span class="val" id="spv"></span></label>
-    <input type="range" id="sp" min="60" max="1000" value="360" />
-    <div class="ends"><span>slow</span><span>fast</span></div>
-
-    <label for="hd">Wait before turning <span class="val" id="hdv"></span></label>
-    <input type="range" id="hd" min="0" max="1200" value="350" />
-    <div class="ends"><span>instant</span><span>patient (ignores quick glances)</span></div>
+      <label for="sm">Eye smoothing <span class="val" id="smv"></span></label>
+      <input type="range" id="sm" min="3" max="40" value="12" />
+      <label for="mg">Ignore glances past the sides <span class="val" id="mgv"></span></label>
+      <input type="range" id="mg" min="0" max="30" value="6" />
+      <label for="dz">Reading line height <span class="val" id="dzv"></span></label>
+      <input type="range" id="dz" min="4" max="40" value="18" />
+      <label for="bp">Reading line position <span class="val" id="bpv"></span></label>
+      <input type="range" id="bp" min="12" max="55" value="50" />
+    </details>
 
     <details>
-      <summary>Advanced</summary>
-      <div id="smoothnessRow">
-        <label for="sm">Eye-tracking smoothing <span class="val" id="smv"></span></label>
-        <input type="range" id="sm" min="3" max="40" value="12" />
-        <div class="ends"><span>snappy, more jitter</span><span>smooth, more lag</span></div>
-      </div>
-      <div id="sheetMarginRow">
-        <label for="mg">Ignore glances past the sides <span class="val" id="mgv"></span></label>
-        <input type="range" id="mg" min="0" max="30" value="6" />
-        <div class="ends"><span>less</span><span>more</span></div>
-      </div>
-      <button id="autoFrameToggle" class="on">🔍 Auto-frame face: on</button>
-      <label for="cz">Camera zoom (manual — turn Auto-frame off) <span class="val" id="czv"></span></label>
-      <input type="range" id="cz" min="100" max="300" value="100" />
-      <div class="ends"><span>1×</span><span>3×</span></div>
-      <button id="poseToggle" class="on">🧭 Head-pose comp: on</button>
-      <button id="webcamToggle">Toggle camera preview</button>
-      <button id="dotToggle">Toggle gaze dot</button>
-      <button id="showSys" disabled>Show detected systems</button>
-    </details>
-  </div>
-
-  <div id="autoScrollPanel" class="tabPanel hidden" role="tabpanel" aria-labelledby="tabAutoScroll">
-    <div class="sub">Analyze the score, confirm the tempo, then play — the page advances on its own from the top, in time.</div>
-    <button id="analyzeScoreBtn" disabled>🎵 Analyze score</button>
-    <div id="autoScrollSummary" class="sub"></div>
-    <div id="autoScrollTempoInfo" class="sub"></div>
-    <div id="measureReadingsBox" class="hidden">
-      <div class="sub">Two readings of the measure numbers disagree — pick the more accurate:</div>
-      <div id="measureReadingsOpts"></div>
-    </div>
-    <ul id="autoScrollWarnings"></ul>
-
-    <div id="sectionsBox" class="hidden">
-      <label for="sectionsSelect">Sections detected in this PDF — pick one to focus on</label>
-      <select id="sectionsSelect"></select>
-      <div id="sectionMeta" class="sub"></div>
-      <div id="sectionTimeSigSuggestion"></div>
-    </div>
-
-    <label for="beatsPerMeasure">Time signature — beats per measure <span class="val" id="beatsPerMeasureV"></span></label>
-    <input type="range" id="beatsPerMeasure" min="1" max="12" value="4" />
-
-    <label for="bpmInput">Tempo <span class="val" id="bpmV"></span></label>
-    <input type="range" id="bpmInput" min="30" max="240" value="100" />
-    <div class="ends"><span>slow</span><span>fast</span></div>
-
-    <details id="measuresDetails">
-      <summary>Measures per system (edit if a count looks wrong)</summary>
-      <div id="measuresList"></div>
+      <summary>Keyboard and pedal</summary>
+      <p class="small"><kbd>Space</kbd> pause · <kbd>↓</kbd> <kbd>Page Down</kbd> next line · <kbd>↑</kbd> <kbd>Page Up</kbd> back a line · <kbd>R</kbd> recenter · <kbd>C</kbd> calibrate · <kbd>F</kbd> fine-tune · <kbd>Esc</kbd> show controls</p>
     </details>
 
-    <div class="row">
-      <button id="autoScrollStart" disabled>▶ Start auto-scroll</button>
+    <details>
+      <summary>What Sightline sees</summary>
+      <p class="small mono"><span class="dot" id="statusDot"></span><span id="statusText">idle</span> · <span id="zoneText">–</span> · scroll <span id="velText">0</span>/s <span id="tempoHud">· <span id="tempoText"></span></span></p>
+      <p class="small mono" id="liveTempoStatus"></p>
+    </details>
+
+    <section id="fineTempo">
+      <h3 class="eyebrow">Tempo</h3>
+      <label class="switch"><input type="checkbox" id="liveTempoToggle" /> <span>Listen and adjust to my tempo</span></label>
+      <p class="muted small">Uses the microphone while playing to nudge the tempo toward yours.</p>
+    </section>
+
+    <div class="sheetLinks">
+      <button id="fineMode" class="link">Change how pages turn</button>
+      <button id="fineCheck" class="link eyesOnly">Check accuracy or recalibrate</button>
+      <button id="fineReset" class="link danger">Reset this piece</button>
+      <p class="muted small">Changes save on their own for this piece.</p>
     </div>
-
-    <label for="tempoPct">Playback speed <span class="val" id="tempoPctV"></span></label>
-    <input type="range" id="tempoPct" min="50" max="150" value="100" />
-    <div class="ends"><span>slower</span><span>faster</span></div>
-
-    <button id="liveTempoToggle">🎤 Live tempo correction</button>
-    <div class="sub">Listens while you play and gently nudges the schedule toward your actual timing. Only active during playback.</div>
-    <div id="liveTempoStatus" class="sub"></div>
   </div>
+</aside>
 
-  <div class="row">
-    <button id="saveBtn">💾 Save settings</button>
-    <button id="defBtn">↺ Load defaults</button>
-  </div>
-
-  <details>
-    <summary>Presets (per piece)</summary>
-    <div class="row">
-      <input type="text" id="presetName" placeholder="Piece name…" aria-label="Piece name" />
-      <button id="presetSave">Save</button>
-    </div>
-    <div class="row">
-      <select id="presetSel"><option value="">— load preset —</option></select>
-      <button id="presetDel">Delete</button>
-    </div>
-  </details>
-
-  <details>
-    <summary>Keyboard fallback</summary>
-    <div style="color:var(--muted);font-size:12px;margin-top:6px">
-      <kbd>Space</kbd> pause · <kbd>↑</kbd><kbd>↓</kbd> nudge · <kbd>C</kbd> calibrate · <kbd>R</kbd> recenter · <kbd>B</kbd> band · <kbd>M</kbd> minimize
-    </div>
-  </details>
-</div>
-
-<div id="hud">
-  <span class="dot" id="statusDot"></span><span id="statusText">idle</span>
-  &nbsp;·&nbsp; <span id="zoneText">–</span>
-  &nbsp;·&nbsp; scroll <span id="velText">0</span>/s
-  <span id="tempoHud">&nbsp;·&nbsp; 🎵 <span id="tempoText"></span></span>
-</div>
-
-<div id="calib">
-  <div class="msg">Look at each red dot and click it <b>once</b>, holding your gaze until it turns green.<small>Do this in your real playing position. The overlay closes itself when all nine are green.</small>
-    <button id="calibCancel" class="overlayCancel">Cancel (Esc)</button>
-  </div>
-</div>
-
+<!-- ===================================================================== -->
+<!-- Overlays (calibration, accuracy, wink check) and notices                -->
+<!-- ===================================================================== -->
 <div id="pursuitCalib">
-  <div class="msg">Look at the dot and follow it smoothly with your eyes — don't look away.<small>It holds still for a moment first, then moves for about fifteen seconds, pausing a few times along the way. Do this in your real playing position.</small>
+  <div class="msg">Look at the dot and follow it smoothly with your eyes. Don't look away.<small>It holds still for a moment first, then moves for about fifteen seconds, pausing a few times along the way. Do this in your real playing position.</small>
     <button id="pursuitCancel" class="overlayCancel">Cancel (Esc)</button>
   </div>
   <div id="pdot"></div>
@@ -223,8 +359,8 @@
   <div class="msg" id="accmsg"></div>
   <div id="accdot"></div>
   <div id="accintro">
-    <p>Sit as you would while playing. In a moment the dot will jump to 7 spots around the screen — just <b>look at it and hold your gaze</b> until it moves. Takes about 12 seconds.</p>
-    <button id="accStart">Start test</button>
+    <p>Now a quick accuracy check. The dot will jump to 7 spots. <b>Look at it and hold your gaze</b> until it moves. About 12 seconds.</p>
+    <button id="accStart">Start the check</button>
   </div>
 </div>
 
@@ -234,8 +370,8 @@
     <div class="nums" id="accnums"></div>
     <ul id="accsug"></ul>
     <div class="row">
-      <button id="accRecal">Recalibrate</button>
-      <button id="accClose">Close</button>
+      <button id="accRecal">Calibrate again</button>
+      <button id="accClose" class="primary">Continue</button>
     </div>
   </div>
 </div>
@@ -254,8 +390,8 @@
     <div class="nums" id="winkTestNums"></div>
     <ul id="winkTestSug"></ul>
     <div class="row">
-      <button id="winkTestRetry">Calibrate again</button>
-      <button id="winkTestClose">Close</button>
+      <button id="winkTestRetry">Check again</button>
+      <button id="winkTestClose" class="primary">Continue</button>
     </div>
   </div>
 </div>
@@ -263,7 +399,7 @@
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div id="recal" role="alert">
-  <span id="recalMsg">Your setup changed — recalibrate for accuracy.</span>
+  <span id="recalMsg">Your setup changed. Recalibrate for accuracy.</span>
   <button id="recalNow">Recalibrate</button>
   <button id="recalDismiss">Keep old</button>
 </div>
