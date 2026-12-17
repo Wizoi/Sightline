@@ -186,10 +186,20 @@ export function calibrationQuality(calibPoints, ridgeLambda = 0.05) {
 export function calibMismatch(oldFp, newFp) {
   const r = [];
   if (oldFp.cam && newFp.cam && oldFp.cam !== newFp.cam) r.push('different camera');
-  if (
-    Math.abs(newFp.winW - oldFp.winW) / Math.max(1, oldFp.winW) > 0.05 ||
-    Math.abs(newFp.winH - oldFp.winH) / Math.max(1, oldFp.winH) > 0.05
-  ) r.push('window resized');
+  // Rotating a phone or tablet changes where the camera sits relative to the
+  // screen, so a calibration can't survive it. Named on its own (rather than
+  // lumped into "window resized") because it's the one case a user can fix
+  // just by turning the device back.
+  const portrait = (fp) => fp.winH > fp.winW;
+  const rotated = oldFp.winW > 0 && newFp.winW > 0 && portrait(oldFp) !== portrait(newFp);
+  if (rotated) r.push('screen rotated');
+  const dW = Math.abs(newFp.winW - oldFp.winW) / Math.max(1, oldFp.winW);
+  const dH = Math.abs(newFp.winH - oldFp.winH) / Math.max(1, oldFp.winH);
+  // On touch devices the browser's address bar slides in and out, changing
+  // only the viewport HEIGHT by ~5-15%. Tolerate that there; a desktop
+  // window resize keeps the strict 5%.
+  const hTol = newFp.touch && dW <= 0.05 ? 0.2 : 0.05;
+  if (!rotated && (dW > 0.05 || dH > hTol)) r.push('window resized');
   if (oldFp.dpr && newFp.dpr && Math.abs(newFp.dpr - oldFp.dpr) > 0.01) r.push('display zoom changed');
   return r;
 }

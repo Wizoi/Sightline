@@ -1,8 +1,9 @@
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision';
 import { state } from './appState.js';
 import { $, video, setStatus, showRecalBanner, refreshControlStates } from './ui.js';
-import { loadCalibration, calibMismatch, currentFingerprint, calibModelId } from './calibration.js';
+import { restoreSavedCalibration, calibMismatch, currentFingerprint, orientKey } from './calibration.js';
 import { getActiveTracking } from './tracking/index.js';
+import { procSizeFor } from './lib/gazeMath.js';
 
 // MediaPipe's WASM runtime and the face-landmarker model are served from
 // this app's own origin (public/mediapipe/, populated at dev/build time by
@@ -16,12 +17,30 @@ import { getActiveTracking } from './tracking/index.js';
 const WASM_URL = import.meta.env.BASE_URL + 'mediapipe/wasm';
 const MODEL_URL = import.meta.env.BASE_URL + 'mediapipe/models/face_landmarker.task';
 
-export const PROC_W = 640, PROC_H = 480;  // detection runs on this face-cropped, upscaled canvas
+// Detection runs on this face-cropped, upscaled canvas. Its SHORT side is
+// fixed and its long side follows the camera frame's own aspect ratio, so the
+// crop is scaled uniformly. It used to be a fixed 640x480, which stretched
+// every non-4:3 frame: a 16:9 laptop webcam came out 1.33x squashed, and a
+// phone held upright (a ~9:16 portrait frame) came out ~2.4x squashed
+// vertically. That hurt twice: the landmark model was fed faces flatter than
+// any it was trained on, and gazeMath's v3() — which scales normalized
+// landmarks by the canvas size assuming square pixels — skewed the head-pose
+// basis and compressed vertical gaze (the axis line changes depend on).
+// See lib/gazeMath.js procSizeFor.
+let procW = 640, procH = 480;
 const procCanvas = document.createElement('canvas');
-procCanvas.width = PROC_W; procCanvas.height = PROC_H;
+procCanvas.width = procW; procCanvas.height = procH;
 const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
 
 let lastVideoTime = -1;
+
+const SHAPE_SETTLE_MS = 800;
+let shapeInit = false, lastShapeAt = 0, shapeSettled = true;
+function emitShape(settled) {
+  window.dispatchEvent(new CustomEvent('sightline:camerashape', {
+    detail: { w: procW, h: procH, orient: procH > procW ? 'portrait' : 'landscape', settled },
+  }));
+}
 
 export async function startCamera() {
   if (state.camReady) return;
@@ -32,14 +51,22 @@ export async function startCamera() {
       state.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
       });
+      state.delegate = 'GPU';
     } catch (gpuErr) {
+      state.delegate = 'CPU';
       state.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
       });
     }
     // Capture at higher resolution so the face region keeps real detail when the
     // digital zoom crops and upscales it (falls back to whatever the cam offers).
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    // facingMode 'user' asks for the front (selfie) camera. Without it the
+    // browser picks, which on a phone with several cameras is not guaranteed
+    // to be the one facing the player. It's a preference, not `exact`, so a
+    // laptop whose only webcam reports no facing mode still opens normally.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
     video.srcObject = stream;
     await video.play();
     // Use the camera's real (hardware) zoom if it exposes one; else digital.
@@ -57,19 +84,8 @@ export async function startCamera() {
 
     // Restore a saved iris calibration by default (only relevant if iris
     // tracking is the active type); flag if the setup looks different.
-    const saved = getActiveTracking().needsCalibration ? loadCalibration() : null;
-    if (saved && saved.model === calibModelId() && saved.coefX && saved.coefY && saved.gnorm) {
-      state.coefX = saved.coefX; state.coefY = saved.coefY; state.gnorm = saved.gnorm;
-      // Older saved calibrations predate per-eye selection -> 'both', which
-      // is exactly the behavior they were fitted under.
-      state.eyeMode = saved.eyeMode || 'both';
-      state.calibFp = saved.fp || null; state.calibrated = true;
-      // Saved before this flag existed -> treat as verified, so an existing
-      // user isn't suddenly blocked from following by a check that didn't
-      // exist when they set up.
-      state.verified = saved.verified !== false;
-      $('calibBtn').textContent = '🎯 Recalibrate';
-      refreshControlStates();
+    // (Per orientation — see calibration.js orientKey.)
+    if (getActiveTracking().needsCalibration && restoreSavedCalibration()) {
       const reasons = state.calibFp ? calibMismatch(state.calibFp, currentFingerprint()) : [];
       if (reasons.length) { showRecalBanner(reasons); setStatus('s-warn', 'calibration restored — ' + reasons[0]); }
       else setStatus('', 'calibration restored — ready');
@@ -110,7 +126,28 @@ function predict() {
   const fy = state.faceCenterVid ? state.faceCenterVid.y : vh / 2;
   const sx0 = Math.max(0, Math.min(vw - cw, fx - cw / 2));
   const sy0 = Math.max(0, Math.min(vh - ch, fy - ch / 2));
-  procCtx.drawImage(video, sx0, sy0, cw, ch, 0, 0, PROC_W, PROC_H);
+  const want = procSizeFor(cw, ch);
+  // Resizing a canvas clears it, so only do it when the shape actually
+  // changes (camera start, or a phone rotating mid-session).
+  const first = !shapeInit;   // the first frame sets the shape; only LATER changes are announced
+  shapeInit = true;
+  if (want.w !== procW || want.h !== procH) {
+    procW = want.w; procH = want.h;
+    procCanvas.width = procW; procCanvas.height = procH;
+    lastShapeAt = performance.now();
+    if (!first) { shapeSettled = false; emitShape(false); }
+  }
+  // Tell the UI when the camera frame's shape has changed and then held
+  // steady for SHAPE_SETTLE_MS (e.g. a device rotated mid-piece), so it can
+  // hold page turns until tracking is stable again. Fired on window as
+  // 'sightline:camerashape' with detail { w, h, orient, settled }: once with
+  // settled:false at the change, once with settled:true when it settles.
+  if (!shapeSettled && performance.now() - lastShapeAt > SHAPE_SETTLE_MS) {
+    shapeSettled = true;
+    emitShape(true);
+  }
+  procCtx.drawImage(video, sx0, sy0, cw, ch, 0, 0, procW, procH);
+  trackFps();
   drawPreview();
 
   const res = state.faceLandmarker.detectForVideo(procCanvas, performance.now());
@@ -143,7 +180,7 @@ function predict() {
   // gaze mapping, wink detection, or (in future) something else. It returns
   // unclamped screen-fraction coordinates, or null if there's nothing to
   // report this frame (blinking, not calibrated, no wink held, etc).
-  const result = getActiveTracking().onFrame(lm, res, PROC_W, PROC_H, window.innerHeight);
+  const result = getActiveTracking().onFrame(lm, res, procW, procH, window.innerHeight);
   if (state.trackingType === 'wink') {
     // Live readout so wink strength/reliability can be tuned by eye instead
     // of guesswork — scores are MediaPipe's eyeBlinkLeft/eyeBlinkRight
@@ -158,6 +195,12 @@ function predict() {
       : null;
     return;
   }
+  // Rotated away from the orientation the calibration was fitted in: its
+  // mapping is wrong here, so report no gaze at all (the follow loop treats
+  // that as "no fresh gaze" and holds still) instead of steering the scroll
+  // with it. main.js's reflow handler switches calibrations once the
+  // rotation settles; turning back resumes immediately.
+  if (result && state.calibOrient && state.calibOrient !== orientKey()) return;
   if (result) {
     const sx = Math.min(1, Math.max(0, result.ux)), sy = Math.min(1, Math.max(0, result.uy));
     const t = performance.now();
@@ -171,9 +214,33 @@ function predict() {
   }
 }
 
+// Detection frame rate, smoothed. Shown in the accuracy report: on phones the
+// GPU delegate can fail and silently fall back to CPU, and a low frame rate
+// makes every gaze estimate noisier and laggier without any other symptom.
+let lastFrameT = 0;
+function trackFps() {
+  const t = performance.now();
+  if (lastFrameT) {
+    const dt = t - lastFrameT;
+    if (dt > 0 && dt < 1000) {
+      const inst = 1000 / dt;
+      state.fps = state.fps ? state.fps + 0.1 * (inst - state.fps) : inst;
+    }
+  }
+  lastFrameT = t;
+}
+
+// Letterboxed so the preview shows the face with its real proportions (the
+// processing canvas is portrait on a phone held upright).
 function drawPreview() {
   const pv = $('camview');
-  if (pv && pv.style.display === 'block') pv.getContext('2d').drawImage(procCanvas, 0, 0, pv.width, pv.height);
+  if (!pv || pv.style.display !== 'block') return;
+  const ctx = pv.getContext('2d');
+  const k = Math.min(pv.width / procW, pv.height / procH);
+  const dw = procW * k, dh = procH * k;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, pv.width, pv.height);
+  ctx.drawImage(procCanvas, (pv.width - dw) / 2, (pv.height - dh) / 2, dw, dh);
 }
 
 // Sample average brightness of what the detector sees (throttled).

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  procSizeFor,
   vsub, vadd, vscl, vdot, vcross, vnorm,
   headBasis, eyeGaze, eyeRatios, blendVec, eyeBlinkScores, eyeConfidence,
 } from './gazeMath.js';
@@ -241,5 +242,20 @@ describe('blendVec', () => {
     const flat = blendVec(res, { left: 1, right: 1 });
     const leftTrusted = blendVec(res, { left: 1, right: 0.1 });
     expect(leftTrusted.bH).toBeGreaterThan(flat.bH);
+  });
+});
+
+describe('procSizeFor', () => {
+  it('keeps a 16:9 landscape frame 16:9 instead of squashing it to 4:3', () => {
+    expect(procSizeFor(1280, 720)).toEqual({ w: 853, h: 480 });
+  });
+  it('keeps a portrait phone frame portrait', () => {
+    expect(procSizeFor(720, 1280)).toEqual({ w: 480, h: 853 });
+  });
+  it('leaves a 4:3 frame at the old 640x480', () => {
+    expect(procSizeFor(640, 480)).toEqual({ w: 640, h: 480 });
+  });
+  it('falls back to 640x480 before the video has a size', () => {
+    expect(procSizeFor(0, 0)).toEqual({ w: 640, h: 480 });
   });
 });

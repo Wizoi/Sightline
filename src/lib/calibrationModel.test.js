@@ -43,6 +43,22 @@ describe('calibMismatch', () => {
     expect(reasons).toContain('window resized');
   });
 
+  it('names a rotation, not a resize, when portrait flips to landscape', () => {
+    const portrait = { ...base, winW: 400, winH: 800, touch: true };
+    const reasons = calibMismatch(portrait, { ...portrait, winW: 800, winH: 400 });
+    expect(reasons).toContain('screen rotated');
+    expect(reasons).not.toContain('window resized');
+  });
+
+  it('tolerates a phone address bar changing only the height', () => {
+    const phone = { ...base, winW: 400, winH: 750, touch: true };
+    expect(calibMismatch(phone, { ...phone, winH: 830 })).toEqual([]);
+  });
+
+  it('keeps the strict height check on desktop', () => {
+    expect(calibMismatch(base, { ...base, winH: 880 })).toContain('window resized');
+  });
+
   it('does not flag a small window resize under 5%', () => {
     const reasons = calibMismatch(base, { ...base, winW: 1020 });
     expect(reasons).not.toContain('window resized');

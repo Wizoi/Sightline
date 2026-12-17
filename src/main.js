@@ -5,8 +5,9 @@ import { loadPdf, renderAll } from './pdf.js';
 import { startCamera } from './camera.js';
 import {
   runCalibration, runPursuitCalibration, cancelCalibration, cancelPursuitCalibration,
-  recenter, currentFingerprint,
+  recenter, currentFingerprint, orientKey, restoreSavedCalibration,
 } from './calibration.js';
+import { getActiveTracking } from './tracking/index.js';
 import { calibMismatch } from './lib/calibrationModel.js';
 import { runAccuracyTest, beginAccuracySequence } from './accuracyTest.js';
 import { runWinkCalibration, beginWinkCalibrationSequence } from './winkCalibrate.js';
@@ -148,12 +149,39 @@ window.addEventListener('keydown', (e) => {
 // auto-scroll is re-snapped to the new layout (page-relative systemBands, so
 // no re-analyze) — this is what keeps the reading line/highlight correct
 // across rotations, window resizes, and sidebar collapse while paused.
+// Rotation mid-session must not derail tracking (phones and tablets, any
+// shape). Each orientation keeps its own calibration (see calibration.js
+// orientKey); camera.js already stops reporting gaze the instant the
+// orientation no longer matches. Once the rotation settles: switch to this
+// orientation's saved calibration if there is one — following carries on —
+// or else say what's needed, keeping the other one for when they turn back.
+let rotationBanner = false;
+function handleRotationForCalibration() {
+  if (!state.camReady || !getActiveTracking().needsCalibration) return;
+  const orient = orientKey();
+  if (state.calibOrient === orient) {
+    if (rotationBanner) { hideRecalBanner(); rotationBanner = false; }
+    return;
+  }
+  const had = state.calibOrient;
+  if (restoreSavedCalibration(orient)) {
+    if (rotationBanner) { hideRecalBanner(); rotationBanner = false; }
+    if (had) toast(`Rotated — using your ${orient} calibration`);
+    return;
+  }
+  if (state.calibrated && had) {
+    showRecalBanner([`screen rotated to ${orient} — calibrate once in this orientation, or turn back to ${had} to keep going`]);
+    rotationBanner = true;
+  }
+}
+
 let resizeTimer;
 function scheduleReflow() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(async () => {
     if (state.pdfDoc) { await renderAll(); repositionAutoScroll(); }
-    if (state.calibrated && state.calibFp) {
+    handleRotationForCalibration();
+    if (state.calibrated && state.calibFp && state.calibOrient === orientKey()) {
       const reasons = calibMismatch(state.calibFp, currentFingerprint());
       if (reasons.length) showRecalBanner(reasons);
     }

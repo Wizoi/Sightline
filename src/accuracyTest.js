@@ -91,7 +91,8 @@ function finishTest(results, bright, noFace, frames, vHit, vTot) {
   $('accnums').innerHTML =
     `Off by about <b>${pct(overall)}%</b> of the screen on average ` +
     `(sideways ${pct(hErr)}%, up/down ${pct(vErr)}%; worst-case ${pct(p90)}%, RMS ${pct(rms)}%).<br>` +
-    `You'd land on the right line about <b>${pct(thirdRate)}%</b> of the time. Room brightness ${Math.round(br)}/255.` +
+    `You'd land on the right line about <b>${pct(thirdRate)}%</b> of the time. Room brightness ${Math.round(br)}/255, ` +
+    `tracking at ${Math.round(state.fps || 0)} fps${state.delegate ? ' (' + state.delegate + ')' : ''}.` +
     `<div class="accbar"><span style="width:${barPct}%;background:${gcolor}"></span></div>`;
 
   const s = [];
@@ -100,6 +101,8 @@ function finishTest(results, bright, noFace, frames, vHit, vTot) {
   if (state.faceBox.size < 0.18) s.push('Your face is small in frame — sit a bit closer to the camera.');
   else if (state.faceBox.size > 0.55) s.push('Your face fills the frame — move back slightly.');
   if (Math.abs(state.faceBox.cx - 0.5) > 0.18 || Math.abs(state.faceBox.cy - 0.5) > 0.2) s.push('Center yourself in the camera view, and put the camera roughly at eye level.');
+  if (state.fps && state.fps < 15) s.push(`Tracking is running slowly (${Math.round(state.fps)} frames a second${state.delegate === 'CPU' ? ', without graphics acceleration' : ''}). Close other tabs and apps; on a phone, let it cool down and keep it plugged in.`);
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) s.push('On a phone or tablet, mount it on a stand rather than holding it — every hand movement shifts where your eyes appear relative to the screen.');
   if (noFaceRatio > 0.2) s.push('Your face was frequently not detected — improve lighting or camera angle, and remove strong backlight.');
   if (vErr > 0.12 && vErr > hErr * 1.5) s.push('Up/down tracking is the weak spot (normal for webcams) — raise the camera toward eye level, use a taller reading band, and prefer Snap mode.');
   if (thirdRate < 0.90) s.push('Recalibrate slowly: click each dot once and keep your eyes locked on it until it turns green. Glasses glare and hair over the eyes hurt accuracy too.');

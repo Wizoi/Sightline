@@ -89,6 +89,9 @@ export const state = {
   videoTrack: null,
   hwZoom: false,
   zoomCap: null,
+  calibOrient: null, // 'portrait' | 'landscape' the active calibration was fitted in
+  delegate: null,   // 'GPU' or 'CPU' — which MediaPipe backend actually loaded
+  fps: 0,           // smoothed face-detection frame rate (camera.js trackFps)
 
   rawGaze: null,
   // Explicit "scroll up"/"scroll down" signal from wink tracking, consumed

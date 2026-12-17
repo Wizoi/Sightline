@@ -31,7 +31,10 @@ export const calibMismatch = calibMismatchPure;
 const CALIB_KEY = 'eyepagescroller.calibration';
 
 export function calibModelId() {
-  return (state.usePose ? 'pose' : 'flat') + '-blendquad-v3';
+  // v4: the processing canvas now keeps the camera's aspect ratio (it was a
+  // fixed 640x480 that squashed 16:9 and portrait frames), which rescales the
+  // gaze features — calibrations fitted under v3 no longer apply.
+  return (state.usePose ? 'pose' : 'flat') + '-blendquad-v4';
 }
 
 /* ---------------------------------------------------------------------- *
@@ -108,6 +111,7 @@ function applyFittedModel(gnorm, coefX, coefY, { poor, poorReasons } = {}) {
   state.gnorm = gnorm; state.coefX = coefX; state.coefY = coefY;
   state.calibFp = currentFingerprint();
   state.calibrated = true;
+  state.calibOrient = orientKey();
   // A fresh fit has not been checked yet, so it re-gates "Follow eyes"
   // behind Verify (see tracking/index.js's canFollow). Set before
   // saveCalibration so the persisted record matches.
@@ -321,18 +325,53 @@ export function currentFingerprint() {
     const s = track.getSettings ? track.getSettings() : {};
     cam = s.deviceId || ''; label = track.label || ''; vw = s.width || 0; vh = s.height || 0;
   }
-  return { cam, label, vw, vh, winW: window.innerWidth, winH: window.innerHeight, dpr: window.devicePixelRatio || 1 };
+  // touch: phone/tablet browsers grow and shrink the viewport height as their
+  // address bar slides in and out, which must not read as "window resized".
+  const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  return { cam, label, vw, vh, winW: window.innerWidth, winH: window.innerHeight, dpr: window.devicePixelRatio || 1, touch };
 }
+
+// Calibrations are kept PER ORIENTATION. Rotating a phone or tablet moves the
+// camera relative to the screen (top edge in portrait, a side edge in
+// landscape), so one orientation's fitted mapping is simply wrong in the
+// other — but it's still right when the device is turned back. Keeping one
+// of each means rotating mid-session never throws a good calibration away:
+// it switches to the other orientation's calibration if there is one, and
+// otherwise pauses gaze input until the user rotates back or calibrates.
+export function orientKey() {
+  return window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
+}
+const calibKey = (orient) => CALIB_KEY + '.' + orient;
 
 export function saveCalibration() {
   try {
-    localStorage.setItem(CALIB_KEY, JSON.stringify({
+    localStorage.setItem(calibKey(state.calibOrient || orientKey()), JSON.stringify({
       model: calibModelId(), coefX: state.coefX, coefY: state.coefY, gnorm: state.gnorm, fp: state.calibFp, eyeMode: state.eyeMode, verified: state.verified, ts: Date.now(),
     }));
   } catch (e) { /* storage may be unavailable (private browsing, quota) — calibration just won't persist */ }
 }
-export function loadCalibration() {
-  try { return JSON.parse(localStorage.getItem(CALIB_KEY) || 'null'); } catch (e) { return null; }
+export function loadCalibration(orient = orientKey()) {
+  try { return JSON.parse(localStorage.getItem(calibKey(orient)) || 'null'); } catch (e) { return null; }
+}
+
+// Applies the saved calibration for `orient` if there is a usable one for the
+// current model. Returns whether it did; leaves state untouched if not.
+export function restoreSavedCalibration(orient = orientKey()) {
+  const saved = loadCalibration(orient);
+  if (!(saved && saved.model === calibModelId() && saved.coefX && saved.coefY && saved.gnorm)) return false;
+  state.coefX = saved.coefX; state.coefY = saved.coefY; state.gnorm = saved.gnorm;
+  // Older saved calibrations predate per-eye selection -> 'both', which
+  // is exactly the behavior they were fitted under.
+  state.eyeMode = saved.eyeMode || 'both';
+  state.calibFp = saved.fp || null; state.calibrated = true;
+  state.calibOrient = orient;
+  // Saved before this flag existed -> treat as verified, so an existing
+  // user isn't suddenly blocked from following by a check that didn't
+  // exist when they set up.
+  state.verified = saved.verified !== false;
+  $('calibBtn').textContent = '🎯 Recalibrate';
+  refreshControlStates();
+  return true;
 }
 
 /* ---------------------------------------------------------------------- *
