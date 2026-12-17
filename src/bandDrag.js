@@ -108,7 +108,7 @@ export function initBandDrag() {
     try { bandEl.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     // A tap (no travel) falls through to pause/resume, preserving
     // click-anywhere-on-the-music behavior through the band.
-    if (wasClick && !$('runBtn').disabled) $('runBtn').click();
+    if (wasClick) document.dispatchEvent(new CustomEvent('sightline:tap', { detail: { y: e.clientY } }));
   }
 
   // Cursor affordance: the band is only interactive while it's visible, and

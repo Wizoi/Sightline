@@ -103,15 +103,17 @@ function finishWinkCalibration(sample) {
     $('winkTestSug').innerHTML =
       '<li>One or both winks weren\'t clearly separated from the other eye — make sure you\'re holding a firm, single-eye wink for the whole countdown, then try again.</li>';
     $('winkTestRes').style.display = 'flex';
+    document.dispatchEvent(new CustomEvent('sightline:winkchecked', { detail: { ok: false } }));
     return;
   }
 
   const { closedThreshold, gapThreshold } = deriveWinkThresholds(sample);
   state.winkClosedThreshold = closedThreshold;
   state.winkGapThreshold = gapThreshold;
-  persistSettings(false);
+  persistSettings();
+  document.dispatchEvent(new CustomEvent('sightline:winkchecked', { detail: { ok: true } }));
 
-  $('winkTestGrade').textContent = 'Calibrated ✓';
+  $('winkTestGrade').textContent = 'Winks tuned to your eyes';
   $('winkTestGrade').style.color = 'var(--good)';
   $('winkTestNums').innerHTML =
     `Rest: left ${pct(sample.restLeft)}%, right ${pct(sample.restRight)}%.<br>` +

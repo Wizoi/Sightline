@@ -143,3 +143,15 @@ export function eyeBlinkScores(res) {
   for (const c of cats) g[c.categoryName] = c.score;
   return { left: g.eyeBlinkLeft || 0, right: g.eyeBlinkRight || 0 };
 }
+
+// Processing-canvas size for a crop of cw x ch video pixels: the short side
+// is fixed and the long side keeps the crop's aspect ratio, so the image the
+// landmark model sees is scaled uniformly (square pixels) — which v3() above
+// assumes when it multiplies normalized x by w and y by h.
+export const PROC_SHORT = 480;
+export function procSizeFor(cw, ch, short = PROC_SHORT) {
+  if (!(cw > 0) || !(ch > 0)) return { w: 640, h: 480 };
+  return cw >= ch
+    ? { w: Math.round(short * cw / ch), h: short }
+    : { w: short, h: Math.round(short * ch / cw) };
+}

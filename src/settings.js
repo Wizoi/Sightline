@@ -2,15 +2,21 @@ import { cfg, state } from './appState.js';
 import { $, gazeEl, toast, applyBand, setStatus, refreshControlStates } from './ui.js';
 import { detectSystems, renderSysMarks } from './systemDetection.js';
 import { renderAll } from './pdf.js';
-import { repositionAutoScroll } from './autoScrollController.js';
 import { setCameraZoom } from './camera.js';
 import { TRACKING_TYPES, getActiveTracking, setTrackingType } from './tracking/index.js';
 import { resetWinkTrackingState } from './tracking/winkTracking.js';
 import { resetIrisTrackingState } from './tracking/irisTracking.js';
 import { cancelPursuitCalibration } from './calibration.js';
 
-const SETTINGS_KEY = 'eyepagescroller.settings';
-const PRESETS_KEY = 'eyepagescroller.presets';
+// Global settings: the starting point for any piece that has none of its
+// own. Each piece's own copy lives in pieceStore.js, keyed by the PDF's
+// content hash. A new key, not the old 'eyepagescroller.settings', because
+// the redesign changed defaults that an old save would silently undo (one
+// line at a time instead of smooth scrolling); the old one is read once as a
+// migration source below, minus the fields whose meaning changed.
+const SETTINGS_KEY = 'sightline.settings';
+const LEGACY_SETTINGS_KEY = 'eyepagescroller.settings';
+const LEGACY_DROP = new Set(['snap', 'drift', 'tracking']);
 
 // ---------------------------------------------------------------------------
 // Declarative settings registry (backlog F2 — see
@@ -100,8 +106,7 @@ function applyRaw(o, rerender) {
   if (rerender && state.pdfDoc) renderAll();
 }
 
-// All on/off + numeric/string state (so "Save settings" captures everything,
-// not just sliders).
+// All on/off + numeric/string state, so a snapshot captures everything.
 function currentToggles() {
   const o = {};
   toggleEntries().forEach((e) => { o[e.key] = e.get(); });
@@ -121,92 +126,107 @@ function applyToggles(t) {
   });
 }
 
-// Setup UI depends on whether the active Tracking Type needs a 9-point
-// calibration flow at all (iris tracking does; wink tracking doesn't), and
-// hides controls that provably do nothing under wink tracking. Wink drives
-// followLogic.decide() via its own explicit `winkIntent` channel (see
-// followLogic.js / winkTracking.js), which is a direct up/down/strength
-// signal, not a screen position — none of the gaze-point machinery below
-// applies to it at all (not just "always trivially satisfied" the way it was
-// under the old synthesized-point design):
-//   - Recenter / Drift: both only ever adjust or consume biasX/biasY, which
-//     the winkIntent branch never reads or writes.
-//   - "Turn the page when my eyes reach…" (rightZoneFrac) / "Ignore glances
-//     past the sides" (sheetMargin): both are gaze-point-only concepts (the
-//     right-zone/line-end check, the on-sheet-x check) that the winkIntent
-//     branch has no equivalent of — a wink is just "up" or "down".
-//   - Head-pose comp: only affects lib/gazeMath.eyeRatios, which wink
-//     tracking (lib/gazeMath.eyeBlinkScores) never calls.
-//   - Eye-tracking smoothing: smooths a continuously-varying gaze position;
-//     the winkIntent branch never runs decide()'s EMA smoothing step at all.
-function applyTrackingTypeUI() {
-  // The dropdown is re-synced FROM state here rather than by each caller.
-  // state.trackingType is the single source of truth for which mode is
-  // active; the <select> is a view of it. Keeping the assignment next to the
-  // row-visibility work means no path can update one without the other --
-  // which is exactly the shape of a reported bug where the dropdown named one
-  // tracking type while the panel showed the other's controls. That was never
-  // reproduced (save/reload and browser form-restoration on reload were both
-  // tested and are consistent), so this is not a fix for a known root cause;
-  // it makes the class of divergence unrepresentable instead.
-  $('trackingType').value = state.trackingType;
-  const isWink = state.trackingType === 'wink';
-  const needsCalib = getActiveTracking().needsCalibration;
-  $('calibBtn').style.display = needsCalib ? '' : 'none';
-  $('calibFallbackBtn').style.display = needsCalib ? '' : 'none';
-  $('testBtn').style.display = needsCalib ? '' : 'none';
-  $('winkStrengthRow').classList.toggle('hidden', !isWink);
-  $('smoothnessRow').classList.toggle('hidden', isWink);
-  $('recenterBtn').classList.toggle('hidden', isWink);
-  $('driftBtn').classList.toggle('hidden', isWink);
-  $('rightZoneRow').classList.toggle('hidden', isWink);
-  $('sheetMarginRow').classList.toggle('hidden', isWink);
-  $('poseToggle').classList.toggle('hidden', isWink);
-  applyBand();   // the on-screen line-end marker is iris-only
+
+// Turn timing: one control for "does the page turn when I want it to",
+// replacing three sliders whose interaction nobody could predict. Each step
+// moves the dwell time and the line-end point together. Smoothing is left
+// alone on purpose: calibration measures this user's real gaze noise and
+// sets it (calibration.js), and a timing preference shouldn't undo that.
+export const TURN_TIMINGS = [
+  { name: 'Earliest', holdMs: 150, rightZone: 55 },
+  { name: 'Early', holdMs: 250, rightZone: 58 },
+  { name: 'Middle', holdMs: 350, rightZone: 62 },
+  { name: 'Late', holdMs: 550, rightZone: 70 },
+  { name: 'Latest', holdMs: 800, rightZone: 78 },
+];
+
+// Applies the mode-dependent bits of the page: which Fine-tune sections and
+// toolbar groups show (CSS keys off body[data-mode]), and the tracking type
+// behind Eyes/Wink. Mode is the single source of truth; the tracking type
+// is derived from it so the two can never disagree.
+export function applyModeUI() {
+  document.body.dataset.mode = state.mode;
+  if (state.mode === 'eyes') setTrackingType('iris');
+  else if (state.mode === 'wink') setTrackingType('wink');
+  applyBand();
   refreshControlStates();
 }
 
-function saveSettings() { persistSettings(true); }
-// Used after wink calibration completes, so the result survives a reload
-// without requiring a separate trip to "Save settings" — mirrors how iris
-// calibration is saved automatically the moment it finishes.
-export function persistSettings(announce) {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ s: collectRaw(), t: currentToggles() }));
-    if (announce) toast('Settings saved');
-  } catch (e) { if (announce) toast('Could not save (storage blocked)'); }
+function setSeg(segId, attr, value) {
+  document.querySelectorAll(`#${segId} [data-${attr}]`).forEach((b) => {
+    b.setAttribute('aria-checked', String(b.dataset[attr] === String(value)));
+  });
+}
+function syncTimingUI() {
+  setSeg('timingSeg', 'timing', state.turnTiming);
+  setSeg('timingGroup', 'timing', state.turnTiming);
+}
+function syncStyleUI() {
+  setSeg('styleSeg', 'style', state.snapOn ? 'line' : 'smooth');
+  const smooth = $('smoothOnly');
+  if (smooth) smooth.classList.toggle('hidden', state.snapOn);
+}
+
+function setSlider(id, v) {
+  const el = $(id);
+  if (!el) return;
+  el.value = String(v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// Interactive (user-driven) timing change: moves the underlying sliders
+// through their normal input path so cfg, readouts and the band all follow.
+export function setTurnTiming(i) {
+  const t = TURN_TIMINGS[i];
+  if (!t) return;
+  state.turnTiming = i;
+  setSlider('hd', t.holdMs);
+  setSlider('rt', t.rightZone);
+  syncTimingUI();
+}
+
+export function snapshotSettings() { return { s: collectRaw(), t: currentToggles() }; }
+export function applySnapshot(o, rerender) {
+  if (!o) return;
+  if (o.s) { applyRaw(o.s, rerender); applyToggles(o.t); } else applyRaw(o, rerender);
+  syncTimingUI(); syncStyleUI(); applyModeUI();
+}
+
+export function persistSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(snapshotSettings())); } catch { /* storage blocked: settings just won't outlive the tab */ }
 }
 export function loadSettings() {
   try {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
-    if (!o) return false;
-    if (o.s) { applyRaw(o.s, false); applyToggles(o.t); } else { applyRaw(o, false); }   // new + old formats
-    return true;
-  } catch (e) { /* nothing saved yet, or storage blocked — fall back to defaults */ }
+    if (o) { applySnapshot(o, false); return true; }
+    const old = JSON.parse(localStorage.getItem(LEGACY_SETTINGS_KEY) || 'null');
+    if (old && old.s) {
+      const t = Object.fromEntries(Object.entries(old.t || {}).filter(([k]) => !LEGACY_DROP.has(k)));
+      applySnapshot({ s: old.s, t }, false);
+      return true;
+    }
+  } catch { /* nothing saved yet, or storage blocked: defaults */ }
   return false;
 }
-// Resets every registered setting (slider and non-slider alike) to the
-// default captured from its element/state at registration time (before
-// loadSettings() ever runs) -- so "Load defaults" now genuinely means
-// everything, not just the sliders it covered pre-refactor. Uses the quiet
-// set() path (like load/preset-restore), not each control's interactive
-// onclick behavior, so this doesn't fire a flurry of calibration-reset
-// toasts on top of the one "Defaults loaded" toast.
-function resetDefaults() {
+// Every registered setting back to the default captured at registration
+// time, before anything was loaded. Quiet set() path: no toasts per field.
+export function resetDefaults() {
   registry.forEach((e) => e.set(e.default));
-  applyBand();
-  if (state.pdfDoc) renderAll();
-  toast('Defaults loaded');
+  syncTimingUI(); syncStyleUI(); applyModeUI();
+  document.dispatchEvent(new CustomEvent('sightline:relayout'));
 }
 
-// per-piece presets ------------------------------------------------------
-function loadPresets() { try { return JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}'); } catch (e) { return {}; } }
-function savePresets(p) { try { localStorage.setItem(PRESETS_KEY, JSON.stringify(p)); } catch (e) { /* storage blocked — presets just won't persist */ } }
-function refreshPresetList(select) {
-  const p = loadPresets(), s = $('presetSel');
-  s.innerHTML = '<option value="">— load preset —</option>';
-  Object.keys(p).sort().forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; s.appendChild(o); });
-  if (select) s.value = select;
+// A checkbox-backed boolean setting: the checkbox is the view, `state[field]`
+// the value. `after` runs on every set (restore or user change).
+function regCheckbox(key, id, field, after) {
+  const el = $(id);
+  const entry = reg({
+    key, kind: 'toggle', presence: 'boolean',
+    get: () => !!state[field],
+    set: (v) => { state[field] = !!v; if (el) el.checked = !!v; if (after) after(!!v); },
+  });
+  if (el) el.addEventListener('change', () => entry.set(el.checked));
+  return entry;
 }
 
 export function initSettingsUI() {
@@ -219,33 +239,41 @@ export function initSettingsUI() {
   bind('mg', 'sheetMargin', (v) => v + '%', (v) => v / 100);
   bind('zm', 'zoom', (v) => v + '%', (v) => v / 100);
   ['dz', 'bp', 'rt'].forEach((id) => $(id).addEventListener('input', applyBand));
-  $('zm').addEventListener('change', () => { if (state.pdfDoc) renderAll().then(repositionAutoScroll); });
+  // shell.js re-renders and keeps the reader's place on the page.
+  $('zm').addEventListener('change', () => document.dispatchEvent(new CustomEvent('sightline:relayout')));
 
-  $('saveBtn').onclick = saveSettings;
-  $('defBtn').onclick = resetDefaults;
+  // Mode (Eyes / Wink / Tempo / Pedal) — set from the mode cards (shell.js).
+  reg({
+    key: 'mode', kind: 'value', presence: 'string',
+    get: () => state.mode,
+    set: (v) => { if (['eyes', 'wink', 'tempo', 'pedal'].includes(v)) state.mode = v; applyModeUI(); },
+  });
 
-  $('presetSave').onclick = () => {
-    const n = $('presetName').value.trim();
-    if (!n) { toast('Name the preset first'); return; }
-    const p = loadPresets(); p[n] = { s: collectRaw(), t: currentToggles() }; savePresets(p);
-    refreshPresetList(n); toast('Preset "' + n + '" saved');
-  };
-  $('presetSel').onchange = () => {
-    const n = $('presetSel').value; if (!n) return;
-    const p = loadPresets(), v = p[n]; if (!v) return;
-    if (v.s) { applyRaw(v.s, true); applyToggles(v.t); } else { applyRaw(v, true); }
-    $('presetName').value = n; toast('Loaded "' + n + '"');
-  };
-  $('presetDel').onclick = () => {
-    const n = $('presetSel').value; if (!n) { toast('Pick a preset to delete'); return; }
-    const p = loadPresets(); delete p[n]; savePresets(p); refreshPresetList(); toast('Deleted "' + n + '"');
-  };
-  refreshPresetList();
+  reg({
+    key: 'turnTiming', kind: 'value', presence: 'finite',
+    get: () => state.turnTiming,
+    set: (v) => { state.turnTiming = Math.max(0, Math.min(TURN_TIMINGS.length - 1, Math.round(v))); syncTimingUI(); },
+  });
+  document.querySelectorAll('[data-timing]').forEach((b) => {
+    b.addEventListener('click', () => setTurnTiming(parseInt(b.dataset.timing, 10)));
+  });
 
-  // cz (camera zoom %) must be registered — and, below, restored — before
-  // `auto` (auto-frame): auto's set() reads cz's current DOM value to decide
-  // what to do with the real camera zoom, exactly like the pre-refactor
-  // applyToggles() did (cz's field was always restored first).
+  // Turning style: one line (system) at a time, or smooth scrolling. Stored
+  // under 'line', not the legacy 'snap' key, so old saves from before one
+  // line at a time became the default don't switch it back off.
+  const styleEntry = reg({
+    key: 'line', kind: 'toggle', presence: 'boolean',
+    get: () => state.snapOn,
+    set: (v) => {
+      state.snapOn = !!v;
+      if (state.snapOn && state.pdfDoc && !state.systemCentersDoc.length) detectSystems();
+      syncStyleUI();
+    },
+  });
+  document.querySelectorAll('#styleSeg [data-style]').forEach((b) => {
+    b.addEventListener('click', () => styleEntry.set(b.dataset.style === 'line'));
+  });
+
   reg({
     key: 'cz', kind: 'value', presence: 'finite',
     get: () => parseFloat($('cz').value),
@@ -253,92 +281,16 @@ export function initSettingsUI() {
   });
   $('cz').addEventListener('input', () => { if (!state.autoFrame) setCameraZoom(parseFloat($('cz').value) / 100); });
 
-  const driftEntry = reg({
-    key: 'drift', kind: 'toggle', presence: 'always',
-    get: () => state.driftOn,
-    set: (v) => {
-      state.driftOn = !!v;
-      $('driftBtn').classList.toggle('on', state.driftOn);
-      $('driftBtn').textContent = '🎯 Drift: ' + (state.driftOn ? 'on' : 'off');
-    },
-  });
-  $('driftBtn').onclick = () => driftEntry.set(!state.driftOn);
+  regCheckbox('band', 'showBand', 'showBand', () => applyBand());
+  regCheckbox('sys', 'showSys', 'showSys', () => renderSysMarks());
+  regCheckbox('preview', 'webcamToggle', 'showPreview', (on) => { $('camview').classList.toggle('floating', on); });
+  regCheckbox('dot', 'dotToggle', 'showGaze', (on) => { gazeEl.style.display = on ? 'block' : 'none'; });
 
-  const bandEntry = reg({
-    key: 'band', kind: 'toggle', presence: 'always',
-    get: () => state.showBand,
-    set: (v) => {
-      state.showBand = !!v; applyBand();
-      $('showBand').textContent = state.showBand ? 'Hide band' : 'Show band';
-    },
+  const autoEntry = regCheckbox('auto', 'autoFrameToggle', 'autoFrame', (on) => {
+    $('czRow').classList.toggle('hidden', on);
+    if (on) $('czv').textContent = 'auto'; else setCameraZoom(parseFloat($('cz').value) / 100);
   });
-  $('showBand').onclick = () => bandEntry.set(!state.showBand);
-
-  const sysEntry = reg({
-    key: 'sys', kind: 'toggle', presence: 'always',
-    get: () => state.showSys,
-    set: (v) => { state.showSys = !!v; renderSysMarks(); },
-  });
-  $('showSys').onclick = () => sysEntry.set(!state.showSys);
-
-  const snapEntry = reg({
-    key: 'snap', kind: 'toggle', presence: 'always',
-    get: () => state.snapOn,
-    set: (v) => {
-      state.snapOn = !!v;
-      if (state.snapOn && state.pdfDoc && !state.systemCentersDoc.length) detectSystems();
-      $('snapBtn').classList.toggle('on', state.snapOn);
-      $('snapBtn').textContent = '▦ Snap: ' + (state.snapOn ? 'on' + (state.systemCentersDoc.length ? ' (' + state.systemCentersDoc.length + ')' : '') : 'off');
-    },
-  });
-  $('snapBtn').onclick = () => snapEntry.set(!state.snapOn);
-
-  $('webcamToggle').onclick = () => { const c = $('camview'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
-  $('dotToggle').onclick = () => { state.showGaze = !state.showGaze; gazeEl.style.display = state.showGaze ? 'block' : 'none'; };
-
-  const autoEntry = reg({
-    key: 'auto', kind: 'toggle', presence: 'boolean',
-    get: () => state.autoFrame,
-    set: (v) => {
-      state.autoFrame = !!v;
-      $('autoFrameToggle').classList.toggle('on', state.autoFrame);
-      $('autoFrameToggle').textContent = '🔍 Auto-frame face: ' + (state.autoFrame ? 'on' : 'off');
-      if (state.autoFrame) $('czv').textContent = 'auto'; else setCameraZoom(parseFloat($('cz').value) / 100);
-    },
-  });
-  $('autoFrameToggle').onclick = () => autoEntry.set(!state.autoFrame);
-  autoEntry.set(state.autoFrame); // apply the czv/setCameraZoom side effect for the initial state
-
-  // Tracking Type — pluggable gaze source (iris/pose today, wink tracking as
-  // a first alternative). Switching types invalidates any in-progress
-  // calibration and resets the newly-active type's own detection state.
-  TRACKING_TYPES.forEach((t) => {
-    const o = document.createElement('option');
-    o.value = t.id; o.textContent = t.label;
-    $('trackingType').appendChild(o);
-  });
-  applyTrackingTypeUI();   // also seeds the dropdown from state
-  const trackingEntry = reg({
-    key: 'tracking', kind: 'value', presence: 'string',
-    get: () => state.trackingType,
-    set: (v) => { setTrackingType(v); applyTrackingTypeUI(); },
-  });
-  $('trackingType').onchange = () => {
-    trackingEntry.set($('trackingType').value);
-    state.calibrated = false; state.coefX = state.coefY = null; state.gnorm = null;
-    state.capturing = null;
-    // If a calibration was left open mid-flow (started, then abandoned by
-    // switching tracking type instead of finishing it), it never otherwise
-    // gets hidden — it would just sit there, invisible only for as long as
-    // some higher-z-index overlay happened to be covering it.
-    $('calib').style.display = 'none';
-    cancelPursuitCalibration();
-    resetWinkTrackingState();
-    resetIrisTrackingState();
-    $('calibBtn').textContent = '🎯 Calibrate';
-    setStatus('s-warn', getActiveTracking().needsCalibration ? 'tracking type changed — recalibrate' : 'tracking type changed — ready to follow');
-    toast('Switched to ' + getActiveTracking().label);
-  };
+  autoEntry.set(state.autoFrame);
 
   const winkStrengthEntry = reg({
     key: 'winkStrength', kind: 'value', presence: 'finite',
@@ -352,9 +304,7 @@ export function initSettingsUI() {
   $('ws').addEventListener('input', () => { winkStrengthEntry.set(parseFloat($('ws').value) / 100); });
   $('wsv').textContent = $('ws').value + '%';
 
-  // Calibrated wink open/closed thresholds — set only via winkCalibrate.js's
-  // calibration flow (no direct slider), but still persisted/restored here
-  // like every other setting.
+  // Calibrated wink thresholds: set only by the wink check, persisted here.
   reg({
     key: 'winkClosedThreshold', kind: 'value', presence: 'finiteOrNull',
     get: () => state.winkClosedThreshold,
@@ -366,33 +316,26 @@ export function initSettingsUI() {
     set: (v) => { state.winkGapThreshold = v; },
   });
 
-  // head-pose compensation toggle — switching feature space invalidates calibration
+  // Head-movement correction switches feature space, so a live change
+  // invalidates the calibration (a restore from storage does not).
+  const poseEl = $('poseToggle');
   const poseEntry = reg({
     key: 'pose', kind: 'toggle', presence: 'boolean',
     get: () => state.usePose,
-    set: (v) => {
-      state.usePose = !!v;
-      $('poseToggle').classList.toggle('on', state.usePose);
-      $('poseToggle').textContent = '🧭 Head-pose comp: ' + (state.usePose ? 'on' : 'off');
-    },
+    set: (v) => { state.usePose = !!v; poseEl.checked = !!v; },
   });
-  $('poseToggle').onclick = () => {
-    poseEntry.set(!state.usePose);
-    state.calibrated = false; state.coefX = state.coefY = null; state.gnorm = null;
-    refreshControlStates();
-    $('calibBtn').textContent = '🎯 Calibrate';
+  poseEl.addEventListener('change', () => {
+    poseEntry.set(poseEl.checked);
+    state.calibrated = false; state.verified = false; state.coefX = state.coefY = null; state.gnorm = null;
     cancelPursuitCalibration();
-    setStatus('s-warn', 'mode changed — recalibrate');
-    toast('Recalibrate for ' + (state.usePose ? 'head-pose' : 'basic') + ' mode');
-  };
+    refreshControlStates();
+    setStatus('s-warn', 'head-movement setting changed — recalibrate');
+    toast('Calibrate again for this setting');
+    document.dispatchEvent(new CustomEvent('sightline:setupchanged'));
+  });
 
-  // bpm/beatsPerMeasure/tempoPct are the auto-scroll tempo controls — their
-  // live sliders and interactive side effects (rebuildScheduleLive(),
-  // per-section memory, the tempo HUD) live in autoScrollUI.js, out of this
-  // module's scope. These entries exist only so save/load/presets/reset can
-  // reach the same fields and DOM readouts settings.js has always restored
-  // (quietly, without those extra live-only side effects, matching
-  // pre-refactor applyToggles()).
+  // Auto-scroll tempo fields: live sliders and their side effects live in
+  // autoScrollUI.js; these entries only let save/restore reach them.
   reg({
     key: 'bpm', kind: 'value', presence: 'finite',
     get: () => state.autoScroll.bpm,
@@ -408,4 +351,18 @@ export function initSettingsUI() {
     get: () => state.autoScroll.tempoPct,
     set: (v) => { state.autoScroll.tempoPct = v; $('tempoPct').value = Math.round(v * 100); $('tempoPctV').textContent = Math.round(v * 100) + '%'; },
   });
+
+  syncTimingUI(); syncStyleUI(); applyModeUI();
+}
+
+// Wink tracking state is per tracking type; switching modes must not leave
+// one type's half-detected wink or gaze lingering into the other.
+export function resetTrackingRuntime() {
+  state.capturing = null;
+  cancelPursuitCalibration();
+  resetWinkTrackingState();
+  resetIrisTrackingState();
+  state.rawGaze = null; state.winkIntent = null;
+  void getActiveTracking;
+  void TRACKING_TYPES;
 }

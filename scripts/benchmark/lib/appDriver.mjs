@@ -79,6 +79,13 @@ export function withForceOcr(baseUrl) {
 }
 
 async function ensureMeasuresListExpanded(page) {
+  // Since the 2026-12 redesign the measures list sits inside the Tempo
+  // step's own "Details" disclosure, which must be open for it to be
+  // clickable. Older commits don't have it.
+  if (await page.$('#tempoDetails')) {
+    const outerOpen = await page.$eval('#tempoDetails', (el) => el.open);
+    if (!outerOpen) await page.click('#tempoDetails > summary');
+  }
   const isOpen = await page.$eval('#measuresDetails', (el) => el.open);
   if (!isOpen) await page.click('#measuresDetails summary');
 }
@@ -111,8 +118,17 @@ export async function analyzeFile(page, absolutePdfPath, { loadTimeoutMs = 18000
     { timeout: loadTimeoutMs },
   );
 
-  await page.click('#tabAutoScroll');
-  await page.click('#analyzeScoreBtn');
+  // Two UI shapes: the 2026-12 redesign (choose the Tempo mode card, and
+  // the Get ready screen reads the music on its own) and the older tabbed
+  // panel (Tempo tab, then Analyze), which backfill.mjs still drives.
+  const redesigned = (await page.$('#modeTempo')) != null;
+  if (redesigned) {
+    await page.click('#modeTempo');
+    await page.click('#modeContinue');
+  } else {
+    await page.click('#tabAutoScroll');
+    await page.click('#analyzeScoreBtn');
+  }
 
   // analyzeScore() disables the button for its own duration (see
   // autoScrollUI.js) then, only once the whole analysis + any resulting
@@ -125,7 +141,8 @@ export async function analyzeFile(page, absolutePdfPath, { loadTimeoutMs = 18000
   await page.waitForFunction(
     () => {
       const el = document.getElementById('autoScrollSummary');
-      return !!el && el.textContent.trim().length > 0;
+      // The redesign shows "Reading the music…" while it works.
+      return !!el && el.textContent.trim().length > 0 && !/^Reading the music/.test(el.textContent.trim());
     },
     undefined,
     { timeout: analyzeTimeoutMs },

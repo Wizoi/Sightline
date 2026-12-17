@@ -72,7 +72,7 @@ export function bboxToPoint(bbox, pxPerPt, pageHeightPts) {
 // loads its own copy of the ~15MB LSTM model, so this trades memory for
 // wall-clock and there's little left to win past a handful. Minus one to
 // leave the main thread a core for page rendering and the UI.
-const MAX_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+const MAX_WORKERS = Math.max(1, Math.min(4, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) - 1));
 
 const PROFILES = {
   // One isolated number (PSM 8 "single word"): the BOX measure-number path
