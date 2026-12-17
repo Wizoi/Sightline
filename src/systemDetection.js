@@ -1,11 +1,11 @@
 import { state } from './appState.js';
-import { $, scoreEl, sysMarksEl } from './ui.js';
+import { scoreEl, sysMarksEl } from './ui.js';
 import { pageSystems } from './lib/systemDetection.js';
 import { detectStaffRows } from './lib/inkScan.js';
 
 // Find staff systems: scan a downsampled copy of each page for rows of ink,
 // group contiguous dark rows into systems (via lib/systemDetection.js), and
-// record each weighted-center in document coordinates. Used by Snap mode.
+// record each weighted-center in document coordinates. Used by one-line-at-a-time turning.
 export function detectSystems() {
   state.systemCentersDoc = [];
   const tmp = document.createElement('canvas');
@@ -27,7 +27,7 @@ export function detectSystems() {
   });
   state.systemCentersDoc.sort((a, b) => a - b);
   renderSysMarks();
-  if (state.snapOn) $('snapBtn').textContent = '▦ Snap: on (' + state.systemCentersDoc.length + ')';
+  document.dispatchEvent(new CustomEvent('sightline:systems', { detail: { count: state.systemCentersDoc.length } }));
 }
 
 export function renderSysMarks() {

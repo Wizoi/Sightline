@@ -79,7 +79,8 @@ export async function startCamera() {
     } catch (e) { /* zoom capability probing is best-effort */ }
     if (!state.autoFrame) setCameraZoom(parseFloat($('cz').value) / 100);
     state.camReady = true;
-    $('camBtn').textContent = '🎥 Camera on';
+    $('camBtn').textContent = 'Camera on';
+    window.dispatchEvent(new CustomEvent('sightline:camready'));
     refreshControlStates();
 
     // Restore a saved iris calibration by default (only relevant if iris
@@ -187,6 +188,8 @@ function predict() {
     // (0 = open, 1 = fully closed).
     $('wkL').textContent = state.winkScores.left.toFixed(2);
     $('wkR').textContent = state.winkScores.right.toFixed(2);
+    $('wkLm').value = state.winkScores.left;
+    $('wkRm').value = state.winkScores.right;
     // Wink tracking reports a direct scroll intent, not a screen position —
     // route it straight to followLogic.decide()'s `winkIntent` input (see
     // followController.js) instead of treating it as a gaze point at all.
@@ -234,7 +237,9 @@ function trackFps() {
 // processing canvas is portrait on a phone held upright).
 function drawPreview() {
   const pv = $('camview');
-  if (!pv || pv.style.display !== 'block') return;
+  // Drawn only where it can be seen: on the Get ready screen, or as the
+  // floating corner preview while playing (Fine-tune > Show camera).
+  if (!pv || !(document.body.dataset.screen === 'ready' || pv.classList.contains('floating'))) return;
   const ctx = pv.getContext('2d');
   const k = Math.min(pv.width / procW, pv.height / procH);
   const dw = procW * k, dh = procH * k;

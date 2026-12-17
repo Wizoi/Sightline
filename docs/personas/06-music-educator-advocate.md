@@ -1,5 +1,7 @@
 # 6. Music Educator / Target-Audience Advocate
 
+> **Update 2026-12:** the Eye/Wink vs. Tempo tab switcher described below was replaced by the redesign's mode cards (Eyes, Wink, Tempo, Pedal or keys) on their own screen, with `state.mode` as the single source of truth (`src/shell.js`, `src/settings.js` `applyModeUI`). The lessons about mode-specific visibility still apply: CSS keys off `body[data-mode]`.
+
 [← Back to persona roster](../PERSONAS.md)
 
 

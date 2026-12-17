@@ -1,5 +1,5 @@
 import { cfg, state } from './appState.js';
-import { $, toast, setStatus, applyBand, syncAutoScrollButton } from './ui.js';
+import { $, toast, setStatus, setPill, applyBand, syncAutoScrollButton } from './ui.js';
 import { buildSchedule, progressWithinSystem, systemIndexAtElapsed } from './lib/tempoSchedule.js';
 import { decayIfQuiet, correctionStatus } from './lib/tempoCorrection.js';
 import { resolveBand, scoreCanvases } from './systemGeometry.js';
@@ -30,7 +30,7 @@ function currentBpmPerSystem(as) {
 
 export function startAutoScroll() {
   const as = state.autoScroll;
-  if (!as.analyzed || !as.measuresPerSystem.length) { toast('Run "Analyze score" first'); return false; }
+  if (!as.analyzed || !as.measuresPerSystem.length) { toast('The music has not been read yet'); return false; }
 
   as.schedule = buildSchedule({
     measuresPerSystem: as.measuresPerSystem,
@@ -193,12 +193,18 @@ function tick(now) {
   const shownIndex = applyScrollPosition();
   if (shownIndex >= 0) {
     setStatus('s-good', `auto-scrolling — system ${shownIndex + 1}/${as.systemBands.length}`);
+    if (as.playing) setPill('good', `Playing · line ${shownIndex + 1} of ${as.systemBands.length}`);
   }
 
   const tempoEl = $('tempoText');
   if (tempoEl) tempoEl.textContent = currentTempoLabel();
 
-  if (reachedEnd) { setStatus('', 'auto-scroll: reached the end'); toast('Reached the end'); }
+  if (reachedEnd) {
+    setStatus('', 'auto-scroll: reached the end'); setPill('', 'End of the piece'); toast('Reached the end');
+    // Next press of Start begins again from the top.
+    as.schedule = null; as.scheduleElapsed = 0;
+    syncAutoScrollButton();
+  }
 }
 
 export function startAutoScrollLoop() {

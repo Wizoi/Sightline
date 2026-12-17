@@ -1,12 +1,11 @@
 import { cfg, state } from './appState.js';
-import { followGate } from './tracking/index.js';
 
 export const $ = (id) => document.getElementById(id);
 
 export const scoreEl = $('score'), bandEl = $('band'), emptyEl = $('empty');
 export const statusDot = $('statusDot'), statusText = $('statusText');
 export const zoneText = $('zoneText'), velText = $('velText');
-export const calibEl = $('calib'), video = $('cam'), gazeEl = $('gaze'), sysMarksEl = $('sysMarks');
+export const video = $('cam'), gazeEl = $('gaze'), sysMarksEl = $('sysMarks');
 
 export function setStatus(cls, text) {
   statusDot.className = 'dot ' + cls;
@@ -21,54 +20,58 @@ export function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 1400);
 }
 
-// Which of the two top-level modes the user has selected. The tab is the
-// mode: Eye/Wink following and Tempo auto-scroll are alternatives that both
-// drive window.scrollTo() on their own rAF loop, so exactly one of them owns
-// scrolling at a time. Everything that needs to know which — the reading
-// band, and the pedal/Space/click-anywhere toggle — asks here rather than
-// re-reading the tab's class, so there is one answer to disagree with.
+// Whether time-based auto-scroll is the active mode. The mode cards (see
+// shell.js) set state.mode; Tempo is the one mode where the page moves on its
+// own clock instead of on gaze, a wink or the pedal, so everything that needs
+// to know which loop owns scrolling (the reading band, the pause toggle) asks
+// here rather than re-deriving it.
 export function isTempoMode() {
-  const tab = $('tabAutoScroll');
-  return !!tab && tab.classList.contains('active');
+  return state.mode === 'tempo';
 }
 
-// The reading band + "line-end" marker are eye/wink-tracking concepts —
-// hidden whenever the Tempo tab is the active one (not just while
-// auto-scroll happens to be playing — it was still showing while paused
-// on that tab, which is exactly as irrelevant).
+// The reading band + "line-end" marker belong to Eyes and Wink: they show
+// where the page turns. Tempo and Pedal have no gaze to place, so the band
+// would only be clutter there.
 export function applyBand() {
-  bandEl.style.display = (state.showBand && !state.autoScroll.playing && !isTempoMode()) ? 'block' : 'none';
+  const gazeMode = state.mode === 'eyes' || state.mode === 'wink';
+  bandEl.style.display = (state.showBand && gazeMode) ? 'block' : 'none';
   bandEl.style.top = (cfg.bandPos * 100) + 'vh';
   bandEl.style.height = (cfg.deadZoneFrac * 2 * 100) + 'vh';
   $('rightMark').style.left = (cfg.rightZoneFrac * 100) + 'vw';
   // Wink mode turns the page on a deliberate wink, not on where the gaze
-  // lands, so the line-end trigger has nothing to mark there. It's now a
-  // drag handle as well as an indicator, so leaving it up would offer an
-  // adjustment that does nothing.
+  // lands, so the line-end trigger has nothing to mark there.
   $('rightMark').style.display = (state.trackingType === 'wink') ? 'none' : 'block';
 }
 
-// Keeps the single Start/Pause auto-scroll button in sync with playback and
-// analysis state. Lives here (not autoScrollUI.js) so autoScrollController.js
-// and pdf.js can both call it -- autoScrollUI.js already imports FROM
-// autoScrollController.js, so putting it there would create an import cycle.
-// Called from: autoScrollController.js's startAutoScroll()/pauseAutoScroll()/
-// stopAutoScroll()/tick() (reaching the end of a piece flips `playing`
-// without going through a click handler), and pdf.js (a re-render
-// invalidating a stale analysis mid-playback must NOT disable this button,
-// since it's the only way to pause what's still actively playing).
-export function syncAutoScrollButton() {
-  const as = state.autoScroll;
-  const btn = $('autoScrollStart');
-  if (!btn) return;
-  if (as.playing) {
-    btn.disabled = false;
-    btn.textContent = '⏸ Pause auto-scroll';
-  } else {
-    btn.disabled = !as.analyzed || !as.measuresPerSystem.length;
-    btn.textContent = '▶ Start auto-scroll';
-  }
+// The status light in the corner of the Play screen. Five states, one word
+// or two each, so it can be read at a glance from a music stand:
+// good (Following), warn (Looking away / Adjusting), bad (Can't see you),
+// idle (Paused / Ready).
+export function setPill(cls, text) {
+  const dot = $('pillDot'), t = $('pillText');
+  if (!dot || !t) return;
+  if (t.textContent !== text) t.textContent = text;
+  const c = 'dot ' + (cls || '');
+  if (dot.className !== c) dot.className = c;
 }
+
+// Keeps the Play screen's pause/continue control, the paused card and the
+// body.paused class in step with whatever is (or isn't) turning pages.
+// Called from every place that starts or stops following or auto-scroll,
+// including the controller loops (reaching the end of a piece stops
+// auto-scroll without any click).
+export function syncRunUI() {
+  const running = state.following || state.autoScroll.playing;
+  // Pedal mode has nothing to pause: every turn is a deliberate press.
+  const paused = !running && state.mode !== 'pedal';
+  document.body.classList.toggle('paused', paused);
+  const label = $('runLabel');
+  if (label) label.textContent = running ? 'Pause' : (state.mode === 'tempo' && !state.autoScroll.schedule ? 'Start' : 'Continue');
+  if (paused) setPill('', 'Paused');
+  else if (state.mode === 'pedal') setPill('good', 'Ready');
+}
+// Old name, kept so the auto-scroll modules read unchanged.
+export const syncAutoScrollButton = syncRunUI;
 
 export function showRecalBanner(reasons) {
   $('recalMsg').textContent = 'Setup changed (' + reasons.join(', ') + ') — recalibrate for best accuracy.';
@@ -117,20 +120,14 @@ export function refreshControlStates() {
   };
 
   gate('calibBtn', camReady, 'Start the camera first');
-  gate('calibFallbackBtn', camReady, 'Start the camera first');
   gate('winkCalibrateBtn', camReady, 'Start the camera first');
   gate('testBtn', camReady && calibrated, 'Calibrate first');
   gate('recenterBtn', camReady && calibrated, 'Calibrate first');
   gate('analyzeScoreBtn', hasPdf, 'Load a PDF first');
   gate('showSys', hasPdf, 'Load a PDF first');
 
-  // "Follow eyes" has the longest prerequisite chain, so it gets a reason
-  // naming the specific missing step rather than a generic one. It used to be
-  // set by half a dozen callers as `disabled = !canFollow()` with no
-  // explanation at all, which meant the most-gated button in the app was also
-  // the one that explained itself least -- reported from real use as "after
-  // verify, follow eyes is still not enabled" with no way to see why.
-  const [followOk, followWhy] = followGate();
-  gate('runBtn', followOk, followWhy);
+  // The start gate on the Get ready screen, and the step checkmarks, are
+  // drawn by shell.js; it listens for this so it never has to guess when a
+  // prerequisite changed.
+  document.dispatchEvent(new CustomEvent('sightline:controls'));
 }
-

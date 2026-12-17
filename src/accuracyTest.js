@@ -11,7 +11,8 @@ const TEST_PTS = [[0.5, 0.5], [0.5, 0.12], [0.5, 0.88], [0.1, 0.5], [0.9, 0.5], 
 
 export function runAccuracyTest() {
   if (!state.calibrated) { toast('Calibrate first'); return; }
-  if (state.following) $('runBtn').click();  // pause scrolling during the test
+  // Pause whatever is turning pages; shell.js owns what "pause" means.
+  if (state.following) document.dispatchEvent(new CustomEvent('sightline:pause'));
   $('accmsg').textContent = '';
   $('accdot').style.left = '50vw';           // dot waits in the center with instructions
   $('accdot').style.top = '50vh';
@@ -104,9 +105,9 @@ function finishTest(results, bright, noFace, frames, vHit, vTot) {
   if (state.fps && state.fps < 15) s.push(`Tracking is running slowly (${Math.round(state.fps)} frames a second${state.delegate === 'CPU' ? ', without graphics acceleration' : ''}). Close other tabs and apps; on a phone, let it cool down and keep it plugged in.`);
   if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) s.push('On a phone or tablet, mount it on a stand rather than holding it — every hand movement shifts where your eyes appear relative to the screen.');
   if (noFaceRatio > 0.2) s.push('Your face was frequently not detected — improve lighting or camera angle, and remove strong backlight.');
-  if (vErr > 0.12 && vErr > hErr * 1.5) s.push('Up/down tracking is the weak spot (normal for webcams) — raise the camera toward eye level, use a taller reading band, and prefer Snap mode.');
-  if (thirdRate < 0.90) s.push('Recalibrate slowly: click each dot once and keep your eyes locked on it until it turns green. Glasses glare and hair over the eyes hurt accuracy too.');
-  if (!s.length) s.push('Looks solid — you should get reliable page turns. Leave Drift on and tap R to Recenter if it drifts.');
+  if (vErr > 0.12 && vErr > hErr * 1.5) s.push('Up/down tracking is the weak spot (normal for webcams) — raise the camera toward eye level, and keep Turning style on One line at a time.');
+  if (thirdRate < 0.90) s.push('Calibrate again slowly: keep your eyes on the moving dot the whole time, without moving your head. Glasses glare and hair over the eyes hurt accuracy too.');
+  if (!s.length) s.push('Looks solid — you should get reliable page turns. If it slowly drifts while playing, pause and press Recenter (or R).');
 
   $('accsug').innerHTML = s.map((x) => '<li>' + x + '</li>').join('');
   // Completing the check is what unlocks "Follow eyes" for calibration-based
@@ -118,4 +119,5 @@ function finishTest(results, bright, noFace, frames, vHit, vTot) {
   saveCalibration();
   refreshControlStates();
   $('accres').style.display = 'flex';
+  document.dispatchEvent(new CustomEvent('sightline:verified', { detail: { grade, thirdRate } }));
 }

@@ -28,8 +28,16 @@ export const state = {
   showBand: true,
   showGaze: false,
   showSys: false,
-  driftOn: false,
-  snapOn: false,
+  driftOn: false,   // drift correction was removed from the UI in the 2026-12 redesign; followLogic still accepts the flag
+  // One line (system) at a time is the default turning style (decided with
+  // Kevin 2026-12-16); smooth scrolling stays available in Fine-tune.
+  snapOn: true,
+  // How pages turn: 'eyes' | 'wink' | 'tempo' | 'pedal'. The single source of
+  // truth for the mode; trackingType below is derived from it (settings.js
+  // applyModeUI).
+  mode: 'eyes',
+  turnTiming: 2,      // index into settings.js TURN_TIMINGS (Earliest..Latest)
+  showPreview: false, // floating camera preview while playing
   // EXPERIMENTAL "staff-position prior" (lib/followLogic.js decide()) — off by
   // default, no settings-panel toggle yet. Deliberately left console-only
   // (`state.staffPriorOn = true`) pending real-webcam validation of the feel;
@@ -38,7 +46,7 @@ export const state = {
   // confidently pulling toward a wrongly-detected band).
   staffPriorOn: false,
 
-  trackingType: 'wink',
+  trackingType: 'iris',
   pdfHash: null,   // SHA-256 of the loaded PDF's bytes; the analysis cache key (analysisCache.js)
   winkStrength: 0.5,
   winkScores: { left: 0, right: 0 },   // live debug readout — see settings.js

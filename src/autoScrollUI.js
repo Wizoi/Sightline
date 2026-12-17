@@ -39,11 +39,44 @@ export function initAutoScrollUI() {
   });
   $('tempoPctV').textContent = $('tempoPct').value + '%';
 
-  $('analyzeScoreBtn').onclick = async () => {
-    if (!state.pdfDoc) { toast('Load a PDF first'); return; }
+  $('analyzeScoreBtn').onclick = () => { runAnalysis(); };
+
+  $('sectionsSelect').addEventListener('change', () => {
+    selectSection(parseInt($('sectionsSelect').value, 10));
+  });
+
+  $('liveTempoToggle').addEventListener('change', async () => {
+    const as = state.autoScroll;
+    const el = $('liveTempoToggle');
+    if (el.checked) {
+      as.liveTempoEnabled = true;
+      await startLiveTempo();
+      // startLiveTempo() flips liveTempoEnabled back off itself if mic
+      // access failed; reflect that back into the switch.
+      el.checked = as.liveTempoEnabled;
+    } else {
+      as.liveTempoEnabled = false;
+      stopLiveTempo();
+    }
+  });
+
+  if (state.autoScroll.analyzed) renderSummary({ systemCount: state.autoScroll.systemBands.length, warnings: [] });
+  syncAutoScrollButton();
+}
+
+// Reads the score for Tempo mode: finds the systems and measure counts and
+// any printed tempo. Runs on its own when Tempo is chosen (shell.js), using
+// the cached result for a PDF it has seen before, and again on demand from
+// "Read the music again". Resolves to the analysis result, or null when no
+// PDF is loaded.
+let analyzing = null;
+export function runAnalysis() {
+  if (!state.pdfDoc) { toast('Open a piece first'); return Promise.resolve(null); }
+  if (analyzing) return analyzing;
+  analyzing = (async () => {
     stopAutoScroll();
-    $('autoScrollStart').disabled = true; // force-disabled during the async analysis itself
     $('analyzeScoreBtn').disabled = true;
+    $('autoScrollSummary').textContent = 'Reading the music…';
     let result;
     try {
       result = await analyzeScore();
@@ -53,56 +86,39 @@ export function initAutoScrollUI() {
     // Analyze may have found (and silently corrected) a page whose declared
     // /Rotate flag was wrong (see scoreAnalysis.js's probePageRotation) — the
     // visible canvases were rendered from the ORIGINAL declared rotation, so
-    // they need one more render pass to pick up the correction. Otherwise the
-    // displayed page stays sideways while system-band highlighting (computed
-    // against the corrected geometry) would be positioned as if it weren't.
+    // they need one more render pass to pick up the correction.
     if (result.rotationOverridesChanged) await renderAll();
     renderSummary(result);
     syncAutoScrollButton();
-    toast(result.systemCount ? `Analyzed ${result.systemCount} systems` : 'No systems found');
-  };
+    document.dispatchEvent(new CustomEvent('sightline:analyzed', { detail: { systemCount: result.systemCount } }));
+    return result;
+  })();
+  analyzing.finally(() => { analyzing = null; });
+  return analyzing;
+}
 
-  // One button, toggling Start <-> Pause (same pattern as the Follow-eyes
-  // button) -- its label/enabled state is kept in sync by
-  // syncAutoScrollButton(), called from every place playback state changes.
-  $('autoScrollStart').onclick = () => {
-    if (state.autoScroll.playing) {
-      pauseAutoScrollUI();
-      setStatus('', 'auto-scroll paused');
-      return;
-    }
-    if (!startAutoScroll()) return;
-    // Eye/wink tracking and Auto-scroll are alternatives, not used
-    // together — both drive window.scrollTo() on their own rAF loop.
-    if (state.following) {
-      setFollowing(false);
-      toast('Follow eyes paused — switched to Auto-scroll');
-    }
-    refreshTempoLabel();
-  };
-
-  $('sectionsSelect').addEventListener('change', () => {
-    selectSection(parseInt($('sectionsSelect').value, 10));
-  });
-
-  $('liveTempoToggle').onclick = async () => {
-    const as = state.autoScroll;
-    if (!as.liveTempoEnabled) {
-      as.liveTempoEnabled = true;
-      $('liveTempoToggle').classList.add('on');
-      await startLiveTempo();
-      // startLiveTempo() flips liveTempoEnabled back off itself if mic
-      // access failed — reflect that back into the button state.
-      if (!as.liveTempoEnabled) $('liveTempoToggle').classList.remove('on');
-    } else {
-      as.liveTempoEnabled = false;
-      $('liveTempoToggle').classList.remove('on');
-      stopLiveTempo();
-    }
-  };
-
-  if (state.autoScroll.analyzed) renderSummary({ systemCount: state.autoScroll.systemBands.length, warnings: [] });
-  syncAutoScrollButton();
+// One control, toggling start/pause, used by the toolbar's pause button and
+// by the pedal/Space/tap toggle. Returns whether auto-scroll is now playing.
+export function toggleAutoScroll() {
+  if (state.autoScroll.playing) {
+    pauseAutoScrollUI();
+    setStatus('', 'auto-scroll paused');
+    return false;
+  }
+  const as = state.autoScroll;
+  // Resume where it was paused; only a fresh start (no schedule yet) begins
+  // at the first line.
+  if (as.schedule) {
+    as.playing = true;
+    syncAutoScrollButton();
+  } else if (!startAutoScroll()) {
+    return false;
+  }
+  // Eye/wink tracking and Auto-scroll are alternatives, not used
+  // together — both drive window.scrollTo() on their own rAF loop.
+  if (state.following) setFollowing(false);
+  refreshTempoLabel();
+  return true;
 }
 
 // Pauses auto-scroll — a thin, named wrapper kept for the call site in
@@ -119,7 +135,7 @@ function refreshTempoLabel() {
 }
 
 function renderSummary(result) {
-  const base = result.systemCount ? `Found ${result.systemCount} systems.` : 'No systems found.';
+  const base = result.systemCount ? `Found ${result.systemCount} systems.` : 'No lines of music found.';
   // This PDF had no text layer, so measure numbers were read from the page
   // image (OCR). Say so — reads are usually reliable but worth a glance, and the
   // measures list below stays editable if any need correcting.
@@ -178,7 +194,7 @@ function refreshTempoInfo() {
   const seq = tempoSequence(bpmPerSystem);
   const tempoInfo = $('autoScrollTempoInfo');
   tempoInfo.textContent = seq.length > 1
-    ? `🎵 Tempo changes detected (${seq.map((b) => '♩=' + b).join(' → ')}) — applied automatically. Use Playback speed to practice slower.`
+    ? `Tempo changes detected (${seq.map((b) => '♩=' + b).join(' → ')}) — applied automatically. Use Speed to practice slower.`
     : '';
 }
 
@@ -262,7 +278,7 @@ function renderTimeSigSuggestion(sec) {
   if (!sec || !sec.detectedTimeSig) return;
   const ts = sec.detectedTimeSig;
   const btn = document.createElement('button');
-  btn.textContent = `🔍 Time signature: ${ts.beatsPerMeasure}/${ts.noteValue} detected — use this?`;
+  btn.textContent = `Time signature: ${ts.beatsPerMeasure}/${ts.noteValue} detected — use this?`;
   btn.onclick = () => {
     sec.beatsPerMeasure = ts.beatsPerMeasure;
     const as = state.autoScroll;
