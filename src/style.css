@@ -112,6 +112,7 @@ body:not([data-screen="ready"]) #camview.floating {
   padding: var(--safeT) var(--safeR) var(--safeB) var(--safeL);
 }
 body[data-screen="home"] #homeScreen,
+body[data-screen="about"] #aboutScreen,
 body[data-screen="mode"] #modeScreen,
 body[data-screen="ready"] #readyScreen { display: flex; flex-direction: column; }
 .screenHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px clamp(14px, 3vw, 32px); border-bottom: 1px solid #222a35; min-height: 60px; }
@@ -136,6 +137,59 @@ body[data-screen="ready"] #readyScreen { display: flex; flex-direction: column; 
 .recentList .rText { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
 .recentList .rOpen { flex: 1; min-width: 0; display: flex; color: var(--ink); }
 .recentList .rForget { color: var(--muted); font-weight: 400; }
+
+/* --- About: the way in from home, then the page itself ------------------ */
+.aboutBtn { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
+.aboutBtn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#homeScreen .tagline { margin-left: auto; }
+@media (max-width: 700px) { #homeScreen .tagline { display: none; } }
+button.aboutCard { display: flex; align-items: center; gap: 18px; text-align: left; padding: 14px 18px; background: var(--surface); border: 1px solid #222a35; border-radius: 16px; }
+button.aboutCard:hover { border-color: var(--accent); }
+.aboutCard svg { flex: none; width: 96px; height: auto; }
+.aboutCard > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aboutCard strong { color: var(--ink); font-size: 17px; }
+
+#aboutScreen .screenHead { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+.pieceLabel { font-weight: 600; text-align: center; min-width: 0; }
+#aboutScreen .headSpacer, #aboutScreen .back { width: 72px; }
+.about { gap: clamp(36px, 7vw, 64px); font-size: 16px; }
+.about p { color: #c3cbd5; }
+.about h1:focus { outline: none; }
+.about h1 { font-size: clamp(28px, 5vw, 42px); text-wrap: balance; }
+.about h2 { margin: 0 0 16px; font-size: clamp(21px, 3vw, 26px); line-height: 1.25; }
+.about h3 { margin: 0 0 2px; font-size: 18px; }
+.about ul, .about ol { list-style: none; margin: 0; padding: 0; }
+.aboutHero { display: flex; flex-wrap: wrap; align-items: center; gap: 24px clamp(24px, 4vw, 56px); }
+.aboutWords { flex: 1 1 270px; display: flex; flex-direction: column; gap: 14px; font-size: 17px; }
+.aboutPicture { flex: 1.1 1 270px; display: flex; justify-content: center; }
+.aboutPicture svg { width: 100%; max-width: 520px; height: auto; display: block; }
+.aboutSteps, .facts { display: grid; gap: 20px 28px; grid-template-columns: 1fr; }
+.aboutSteps li, .facts li { display: flex; gap: 14px; align-items: flex-start; }
+.aboutSteps .stepNum { background: var(--accent); border-color: var(--accent); color: var(--accentInk); }
+.facts .modeIcon { flex: none; }
+.ways { display: grid; gap: 14px; grid-template-columns: 1fr; }
+.way { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid #222a35; border-radius: 18px; padding: 16px 18px 18px; }
+.way svg { width: 100%; max-width: 300px; height: auto; align-self: center; margin-bottom: 8px; }
+.about .way .modeNeeds { margin-top: auto; padding-top: 6px; color: var(--muted); }
+.aboutTip { padding-top: 16px; }
+.aboutTip strong { color: var(--ink); }
+.aboutGo { display: flex; flex-direction: column; align-items: center; text-align: center; padding-bottom: 24px; }
+@media (min-width: 560px) { .ways { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 720px) { .aboutSteps, .facts { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1040px) { .ways { grid-template-columns: repeat(4, 1fr); } }
+
+/* The picture reads one line every 5 s. Without animation (reduced motion)
+   it rests on the moment that explains it: end of the line, ring filling. */
+.heroGaze { transform: translateX(284px); animation: heroRead 5s linear infinite; }
+.heroIris { transform: translateX(11px); animation: heroLook 5s linear infinite; }
+.heroArc { stroke-dasharray: 75.4; stroke-dashoffset: 22; animation: heroFill 5s linear infinite; }
+.heroRing { animation: heroRing 5s linear infinite; }
+.heroMusic { animation: heroTurn 10s ease-in-out infinite; }
+@keyframes heroRead { 0% { transform: translateX(0); } 58%, 74% { transform: translateX(284px); } 84%, 100% { transform: translateX(0); } }
+@keyframes heroLook { 0% { transform: translateX(-11px); } 58%, 74% { transform: translateX(11px); } 84%, 100% { transform: translateX(-11px); } }
+@keyframes heroFill { 0%, 58% { stroke-dashoffset: 75.4; } 73%, 100% { stroke-dashoffset: 0; } }
+@keyframes heroRing { 0%, 55% { opacity: 0; } 58%, 76% { opacity: 1; } 80%, 100% { opacity: 0; } }
+@keyframes heroTurn { 0%, 37% { transform: translateY(0); } 43%, 87% { transform: translateY(-62px); } 93%, 100% { transform: translateY(-124px); } }
 
 .modeGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
 .modeCard { text-align: left; cursor: pointer; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 14px; row-gap: 4px; align-items: start; background: var(--surface); border: 2px solid #222a35; border-radius: 18px; padding: 18px; color: var(--ink); min-height: 44px; }

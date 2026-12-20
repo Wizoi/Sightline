@@ -3,6 +3,8 @@
  *   Open music  →  How should pages turn?  →  Get ready  →  Play
  *   (home)          (mode)                     (ready)       (play)
  *
+ * A fifth, About (about), explains the app to someone new and opens from home.
+ *
  * The music (#score) is always laid out underneath, so its width and the
  * detected lines are already right when Play opens. Which screen shows is
  * body[data-screen]; which mode is active is body[data-mode] (settings.js
@@ -44,6 +46,7 @@ export function go(screen) {
   if (from === 'play' && screen !== 'play') { pauseAll(); closeSheet(); }
   document.body.dataset.screen = screen;
   if (screen === 'home') renderRecent();
+  if (screen === 'about') { $('aboutScreen').scrollTop = 0; $('aboutTitle').focus({ preventScroll: true }); }
   if (screen === 'mode') enterMode();
   if (screen === 'ready') enterReady();
   if (screen === 'play') enterPlay(from);
@@ -92,6 +95,8 @@ function renderRecent() {
   const ul = $('recentList');
   ul.innerHTML = '';
   $('recentBox').classList.toggle('hidden', !list.length);
+  // The big invitation is for someone new; after that the header button is enough.
+  $('aboutCard').classList.toggle('hidden', !!list.length);
   list.forEach((e) => {
     const li = document.createElement('li');
     const open = document.createElement('button');
@@ -144,6 +149,43 @@ function initHome() {
     e.preventDefault();
     readFile(e.dataTransfer.files[0]);
   });
+}
+
+/* ---------------------------------------------------------------------- *
+ *  About
+ *  It has its own address (#about) so the phone's back button returns to the
+ *  home screen instead of leaving the app, and so it can be linked to.
+ * ---------------------------------------------------------------------- */
+const ABOUT_HASH = '#about';
+let aboutOpener = null; // what to give focus back to; null when opened by a link
+
+function closeAbout() {
+  // Opened from home: step back over the entry it added. Opened by a link:
+  // there is nothing of ours to step back to, so just drop the #about.
+  if (aboutOpener) { history.back(); return; }
+  history.replaceState(null, '', location.pathname + location.search);
+  syncAbout();
+}
+
+function syncAbout() {
+  const wanted = location.hash === ABOUT_HASH;
+  if (wanted && currentScreen() === 'home') go('about');
+  else if (!wanted && currentScreen() === 'about') {
+    go('home');
+    if (aboutOpener) aboutOpener.focus();
+    aboutOpener = null;
+  }
+}
+
+function initAbout() {
+  ['aboutBtn', 'aboutCard'].forEach((id) => {
+    $(id).onclick = () => { aboutOpener = $(id); location.hash = ABOUT_HASH; };
+  });
+  $('aboutBack').onclick = closeAbout;
+  $('aboutOpen').onclick = () => { closeAbout(); $('file').click(); };
+  window.addEventListener('hashchange', syncAbout);
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && currentScreen() === 'about') closeAbout(); });
+  syncAbout();
 }
 
 /* ---------------------------------------------------------------------- *
@@ -558,6 +600,7 @@ function autoSave() {
 
 export function initShell() {
   initHome();
+  initAbout();
   initMode();
   initReady();
   initPlay();

@@ -50,6 +50,8 @@ Want to run your own copy or work on the code? See [Development](#development) a
 ## Quick start
 
 Sightline is four screens: **open your music → choose how pages turn → get ready → play.**
+New here? **How it works**, at the top of the first screen, explains it with pictures. You can also
+link straight to it: <https://wizoi.github.io/Sightline/#about>.
 
 1. **Open your music.** Drop a PDF on the page, or choose one. Pieces you've opened before are
    listed under *Recent pieces* and reopen with one tap.
