@@ -7,7 +7,7 @@
  * Usage: node scripts/generate-icons.mjs
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync } from 'fs';
 import { join } from 'path';
 
 const ICON_DIR = join(import.meta.dirname, '..', 'public', 'icons');
@@ -30,7 +30,7 @@ try {
   const sharpModule = await import('sharp');
   sharp = sharpModule.default;
   console.log('✅ Sharp is available');
-} catch (error) {
+} catch {
   console.log('⚠️  Sharp is not installed. Installing...');
   
   // Install sharp

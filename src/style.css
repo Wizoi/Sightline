@@ -170,15 +170,6 @@ body[data-screen="ready"] #readyScreen { display: flex; flex-direction: column; 
 .stepResult.good { color: var(--good); } .stepResult.warn { color: var(--warn); }
 .winkMeters { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: var(--muted); }
 .winkMeters meter { width: 80px; vertical-align: middle; }
-
-.winkCalibrationProgressContainer { margin-top: 12px; }
-.progressContainer { width: 100%; }
-.progressBarWrapper { width: 100%; height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
-.progressBar { height: 100%; width: 0; border-radius: 5px; background: linear-gradient(90deg, var(--accent), var(--good)); transition: width 0.2s ease; }
-.progressStatus { margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.progressStatus.ready { color: var(--muted); }
-.progressStatus.calibrating { color: var(--accent); }
-.progressStatus.complete { color: var(--good); }
 .tempoRow label, .sheet label:not(.switch) { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 2px; }
 input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; }
 select { width: 100%; min-height: 44px; padding: 8px; background: #0d1117; color: var(--ink); border: 1px solid #30363d; border-radius: 10px; font: inherit; }

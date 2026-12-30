@@ -25,26 +25,20 @@
 <div id="empty"></div>
 <video id="cam" playsinline muted></video>
 
-<!-- ===================================================================== -->
-<!-- Service Worker Registration for PWA offline support                    -->
-<!-- ===================================================================== -->
+<!-- Offline support: see public/sw.js -->
 <script>
-  // Register service worker
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js')
-        .then((registration) => {
-          console.log('ServiceWorker registration successful with scope: ', registration.scope);
-          // Periodically check for updates
-          setInterval(() => {
-            if (registration.waiting) {
-              console.log('ServiceWorker update available');
-            }
-          }, 60000); // Check every minute
-        })
-        .catch((error) => {
-          console.log('ServiceWorker registration failed: ', error);
-        });
+    window.addEventListener('load', async () => {
+      try {
+        await navigator.serviceWorker.register('./sw.js');
+        const { active } = await navigator.serviceWorker.ready;
+        const urls = performance.getEntriesByType('resource')
+          .map((e) => e.name)
+          .filter((url) => url.startsWith(location.origin + '/'));
+        active.postMessage({ type: 'CACHE_URLS', urls });
+      } catch (error) {
+        console.warn('Offline support unavailable:', error);
+      }
     });
   }
 </script>
@@ -164,12 +158,6 @@
           <div class="winkMeters" aria-live="off">
             <span>Left eye <meter id="wkLm" min="0" max="1" value="0"></meter> <span class="val" id="wkL">–</span></span>
             <span>Right eye <meter id="wkRm" min="0" max="1" value="0"></meter> <span class="val" id="wkR">–</span></span>
-          </div>
-          <div id="winkCalibrationProgressContainer" class="progressContainer hidden">
-            <div class="progressBarWrapper">
-              <div id="winkCalibrationProgress" class="progressBar"></div>
-            </div>
-            <div id="winkCalibrationStatus" class="progressStatus">Ready to calibrate</div>
           </div>
           <button id="winkCalibrateBtn">Check my winks</button>
           <p id="winkResult" class="stepResult"></p>

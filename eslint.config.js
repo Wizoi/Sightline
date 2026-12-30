@@ -31,6 +31,10 @@ export default [
     },
   },
   {
+    files: ['public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // public/tesseract/ and public/fonts/ are fetched vendor assets (see
     // scripts/fetch-ocr-assets.mjs / scripts/fetch-bravura-assets.mjs) --
     // gitignored, but only excluded from linting here once someone's actually

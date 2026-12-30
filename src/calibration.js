@@ -4,7 +4,6 @@ import { median } from './lib/mathUtils.js';
 import {
   fitCalibration, chooseEyeMode, projectEyeMode,
   calibMismatch as calibMismatchPure,
-  hasWinkCalibration, getWinkCalibration, getDefaultWinkCalibration,
 } from './lib/calibrationModel.js';
 import {
   pursuitTarget, fitPursuitCalibration, sweepTimeFromElapsed, totalPursuitSec,
@@ -12,76 +11,6 @@ import {
   DEFAULT_DURATION_SEC as PURSUIT_DURATION_SEC,
   DEFAULT_LEAD_IN_SEC as PURSUIT_LEAD_IN_SEC,
 } from './lib/pursuitCalibration.js';
-import { createWinkCalibration } from './lib/winkCalibration.js';
-
-// Wink calibration UI handler
-export function updateWinkCalibrationUI() {
-  // Check if wink calibration is enabled
-  if (state.winkCalibrationEnabled) {
-    const progress = state.winkCalibrationProgress;
-    if (progress) {
-      // Update UI elements if they exist
-      const progressEl = $('winkCalibrationProgress');
-      const statusEl = $('winkCalibrationStatus');
-      const warmupEl = $('winkCalibrationWarmup');
-      
-      if (progressEl) {
-        progressEl.textContent = `${Math.round(progress.percent)}%`;
-      }
-      
-      if (statusEl) {
-        const progressText = progress.stage === 'warmup' 
-          ? 'Calibrating baseline eye openness...'
-          : progress.stage === 'ready' 
-            ? 'Calibration complete!'
-            : progress.stage === 'refining'
-              ? 'Adapting thresholds...'
-              : 'Starting warm-up period...';
-        
-        statusEl.textContent = progressText;
-        statusEl.classList.remove('ready', 'calibrating', 'complete');
-        if (progress.stage === 'warmup') {
-          statusEl.classList.add('calibrating');
-        } else if (progress.stage === 'ready') {
-          statusEl.classList.add('complete');
-        } else if (progress.stage === 'refining') {
-          statusEl.classList.add('calibrating');
-        }
-      }
-      
-      if (warmupEl) {
-        warmupEl.textContent = `Warm-up: ${Math.round(progress.warmupFrames / 60)}s / ${Math.round(defaultWarmupFrames / 60)}s`;
-      }
-      
-      // Update progress meter elements (wkL, wkR) with current wink scores
-      const winkScore = progress.winkScores || {};
-      const wkLm = $('wkLm');
-      const wkRm = $('wkRm');
-      const wkL = $('wkL');
-      const wkR = $('wkR');
-      
-      if (wkLm && wkL) {
-        wkLm.value = winkScore.left ?? 0;
-        wkL.textContent = winkScore.left ?? '–';
-      }
-      
-      if (wkRm && wkR) {
-        wkRm.value = winkScore.right ?? 0;
-        wkR.textContent = winkScore.right ?? '–';
-      }
-    }
-  }
-  
-  // Hide the calibration button if calibration is complete
-  if (state.winkCalibrationEnabled && state.winkCalibrationProgress?.stage === 'ready') {
-    const winkCalibBtn = $('winkCalibrationButton');
-    if (winkCalibBtn) {
-      winkCalibBtn.style.display = 'none';
-    }
-  }
-}
-
-const defaultWarmupFrames = 180;
 
 export const calibMismatch = calibMismatchPure;
 
